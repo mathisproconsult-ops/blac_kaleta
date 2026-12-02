@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -123,7 +124,7 @@ async function downloadFirstAvailable(
 ): Promise<{ buffer: Buffer | null; error: unknown }> {
   let lastError: unknown = null;
   for (const { bucket, path } of candidates) {
-    const { data, error } = await supabase.storage.from(bucket).download(path);
+    const { data, error } = await storageFrom(supabase, bucket).download(path);
     if (data) return { buffer: Buffer.from(await data.arrayBuffer()), error: null };
     lastError = error;
   }
@@ -158,10 +159,9 @@ async function guessImageContentType(buffer: Buffer): Promise<string> {
 // Plusieurs fichiers = ambigu (plusieurs photos dans la même catégorie) :
 // on ne devine pas, on laisse retomber sur les autres sources.
 async function findOrphanedOriginal(supabase: SupabaseClient, folder: string): Promise<Buffer | null> {
-  const { data: files } = await supabase.storage.from("artwork-originals").list(folder);
+  const { data: files } = await storageFrom(supabase, "artwork-originals").list(folder);
   if (!files || files.length !== 1) return null;
-  const { data: downloaded } = await supabase.storage
-    .from("artwork-originals")
+  const { data: downloaded } = await storageFrom(supabase, "artwork-originals")
     .download(`${folder}/${files[0].name}`);
   return downloaded ? Buffer.from(await downloaded.arrayBuffer()) : null;
 }
@@ -251,21 +251,20 @@ async function regenerateProductWatermark(
   // la régénération SUIVANTE ne retrouvait plus de source propre et
   // retombait sur la copie déjà filigranée, empilant un second filigrane.
   const [publicUpload, thumbnailUpload, originalUpload, hqUpload] = await Promise.all([
-    supabase.storage.from("products").upload(destPath, protectedImage.buffer, {
+    storageFrom(supabase, "products").upload(destPath, protectedImage.buffer, {
       contentType: protectedImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage.from("products").upload(thumbDestPath, thumbnailImage.buffer, {
+    storageFrom(supabase, "products").upload(thumbDestPath, thumbnailImage.buffer, {
       contentType: thumbnailImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage
-      .from("artwork-originals")
+    storageFrom(supabase, "artwork-originals")
       .upload(destPath, sourceBuffer, {
         contentType: await guessImageContentType(sourceBuffer),
         cacheControl: "31536000",
       }),
-    supabase.storage.from("products").upload(hqDestPath, hqImage.buffer, {
+    storageFrom(supabase, "products").upload(hqDestPath, hqImage.buffer, {
       contentType: hqImage.contentType,
       cacheControl: "31536000",
     }),
@@ -278,7 +277,7 @@ async function regenerateProductWatermark(
     };
   }
 
-  const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
+  const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
   const updates: Record<string, unknown> = {
     path: destPath,
     url: publicUrlData.publicUrl,
@@ -286,7 +285,7 @@ async function regenerateProductWatermark(
     height: protectedImage.height,
   };
   if (!thumbnailUpload.error) {
-    const { data: thumbUrlData } = supabase.storage.from("products").getPublicUrl(thumbDestPath);
+    const { data: thumbUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbDestPath);
     updates.thumbnail_path = thumbDestPath;
     updates.thumbnail_url = thumbUrlData.publicUrl;
   }
@@ -294,7 +293,7 @@ async function regenerateProductWatermark(
     updates.original_path = destPath;
   }
   if (!hqUpload.error) {
-    const { data: hqUrlData } = supabase.storage.from("products").getPublicUrl(hqDestPath);
+    const { data: hqUrlData } = storageFrom(supabase, "products").getPublicUrl(hqDestPath);
     updates.high_quality_path = hqDestPath;
     updates.high_quality_url = hqUrlData.publicUrl;
     updates.high_quality_width = hqImage.width;
@@ -390,7 +389,7 @@ async function regenerateMediaWatermark(
   // risque de filigrane et compression doublés.
   let sourceBuffer: Buffer | null = null;
   let downloadError: unknown = null;
-  const exactOriginal = await supabase.storage.from("artwork-originals").download(media.image_path);
+  const exactOriginal = await storageFrom(supabase, "artwork-originals").download(media.image_path);
   if (exactOriginal.data) {
     sourceBuffer = Buffer.from(await exactOriginal.data.arrayBuffer());
   } else {
@@ -438,21 +437,20 @@ async function regenerateMediaWatermark(
   // différent" pour la PROCHAINE régénération, qui le retrouvera cette fois
   // par correspondance exacte au lieu de devoir chercher un orphelin.
   const [publicUpload, thumbnailUpload, , hqUpload] = await Promise.all([
-    supabase.storage.from("products").upload(destPath, protectedImage.buffer, {
+    storageFrom(supabase, "products").upload(destPath, protectedImage.buffer, {
       contentType: protectedImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage.from("products").upload(thumbDestPath, thumbnailImage.buffer, {
+    storageFrom(supabase, "products").upload(thumbDestPath, thumbnailImage.buffer, {
       contentType: thumbnailImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage
-      .from("artwork-originals")
+    storageFrom(supabase, "artwork-originals")
       .upload(destPath, sourceBuffer, {
         contentType: await guessImageContentType(sourceBuffer),
         cacheControl: "31536000",
       }),
-    supabase.storage.from("products").upload(hqDestPath, hqImage.buffer, {
+    storageFrom(supabase, "products").upload(hqDestPath, hqImage.buffer, {
       contentType: hqImage.contentType,
       cacheControl: "31536000",
     }),
@@ -465,19 +463,19 @@ async function regenerateMediaWatermark(
     };
   }
 
-  const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
+  const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
   const updates: Record<string, unknown> = {
     image_path: destPath,
     image_url: publicUrlData.publicUrl,
   };
   if (!thumbnailUpload.error) {
-    const { data: thumbUrlData } = supabase.storage.from("products").getPublicUrl(thumbDestPath);
+    const { data: thumbUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbDestPath);
     // Best-effort : la colonne peut ne pas encore exister (migration 0038).
     updates.thumbnail_path = thumbDestPath;
     updates.thumbnail_url = thumbUrlData.publicUrl;
   }
   if (!hqUpload.error) {
-    const { data: hqUrlData } = supabase.storage.from("products").getPublicUrl(hqDestPath);
+    const { data: hqUrlData } = storageFrom(supabase, "products").getPublicUrl(hqDestPath);
     updates.high_quality_path = hqDestPath;
     updates.high_quality_url = hqUrlData.publicUrl;
     updates.high_quality_width = hqImage.width;

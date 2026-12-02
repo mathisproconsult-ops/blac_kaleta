@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { uploadToStorage } from "@/lib/storage/client";
 import { MAX_UPLOAD_BYTES } from "@/lib/compress-image";
 
 type UploadedVideo = {
@@ -87,21 +87,16 @@ export function VideoUploadField() {
     setError(null);
 
     try {
-      const supabase = createClient();
       const videoPath = `library/${crypto.randomUUID()}-${file.name}`;
-      const { error: uploadError } = await supabase.storage
-        .from("media")
-        .upload(videoPath, file, { contentType: file.type, cacheControl: "31536000" });
-      if (uploadError) throw new Error(uploadError.message);
-      const { data: videoUrlData } = supabase.storage.from("media").getPublicUrl(videoPath);
+      const videoUpload = await uploadToStorage("media", videoPath, file, { contentType: file.type, cacheControl: "31536000" });
+      if (videoUpload.error) throw new Error(videoUpload.error.message);
+      const videoUrlData = { publicUrl: videoUpload.publicUrl ?? "" };
 
       const thumbnailBlob = await extractVideoThumbnail(file);
       const thumbnailPath = `library/${crypto.randomUUID()}-thumbnail.webp`;
-      const { error: thumbnailError } = await supabase.storage
-        .from("media")
-        .upload(thumbnailPath, thumbnailBlob, { contentType: "image/webp", cacheControl: "31536000" });
-      if (thumbnailError) throw new Error(thumbnailError.message);
-      const { data: thumbnailUrlData } = supabase.storage.from("media").getPublicUrl(thumbnailPath);
+      const thumbnailUpload = await uploadToStorage("media", thumbnailPath, thumbnailBlob, { contentType: "image/webp", cacheControl: "31536000" });
+      if (thumbnailUpload.error) throw new Error(thumbnailUpload.error.message);
+      const thumbnailUrlData = { publicUrl: thumbnailUpload.publicUrl ?? "" };
 
       setUploaded({
         videoPath,

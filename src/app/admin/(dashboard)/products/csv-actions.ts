@@ -1,6 +1,7 @@
 "use server";
 
 import Papa from "papaparse";
+import { storageFrom } from "@/lib/storage/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
@@ -107,13 +108,11 @@ async function importProductImage(
       imageUrl.split(".").pop()?.split("?")[0]?.slice(0, 5) || "jpg";
     const path = `${productId}/${crypto.randomUUID()}.${extension}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from("products")
+    const { error: uploadError } = await storageFrom(supabase, "products")
       .upload(path, buffer, { contentType, cacheControl: "31536000" });
     if (uploadError) return;
 
-    const { data: publicUrlData } = supabase.storage
-      .from("products")
+    const { data: publicUrlData } = storageFrom(supabase, "products")
       .getPublicUrl(path);
 
     await supabase.from("product_images").insert({

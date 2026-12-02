@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
+import { parseStorageUrl } from "@/lib/storage/urls";
 import { createClient } from "@/lib/supabase/server";
 
 export type MigrationState = {
@@ -73,7 +75,8 @@ export async function migrateExternalProductImages(
   let failed = 0;
 
   for (const image of missing) {
-    const isInternal = Boolean(supabaseUrl) && image.url.startsWith(supabaseUrl);
+    const isInternal =
+      (Boolean(supabaseUrl) && image.url.startsWith(supabaseUrl)) || parseStorageUrl(image.url) !== null;
 
     if (isInternal) {
       // Déjà dans notre Storage (ex : import CSV) : on catalogue sans re-uploader.
@@ -103,15 +106,14 @@ export async function migrateExternalProductImages(
       const filename = `${crypto.randomUUID()}.${extension}`;
       const path = `library/${filename}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("media")
+      const { error: uploadError } = await storageFrom(supabase, "media")
         .upload(path, buffer, { contentType, cacheControl: "31536000" });
       if (uploadError) {
         failed += 1;
         continue;
       }
 
-      const { data: publicUrlData } = supabase.storage.from("media").getPublicUrl(path);
+      const { data: publicUrlData } = storageFrom(supabase, "media").getPublicUrl(path);
 
       await supabase
         .from("product_images")

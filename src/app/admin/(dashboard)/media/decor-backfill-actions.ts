@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
+import { parseStorageUrl } from "@/lib/storage/urls";
 import { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 function parseBucketAndPath(url: string): { bucket: string; path: string } | null {
-  const match = url.match(/\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/);
-  if (!match) return null;
-  return { bucket: match[1], path: decodeURIComponent(match[2]) };
+  // Gère les URL Supabase comme Firebase (voir src/lib/storage/urls.ts).
+  return parseStorageUrl(url);
 }
 
 // Une image "de décor" déjà passée par optimizeAndStoreDecorImage se
@@ -107,7 +108,7 @@ async function reoptimize(
   if (!located) return null;
   if (located.path.toLowerCase().endsWith(".gif")) return null;
 
-  const { data: downloaded, error } = await supabase.storage.from(located.bucket).download(located.path);
+  const { data: downloaded, error } = await storageFrom(supabase, located.bucket).download(located.path);
   if (error || !downloaded) return null;
 
   const buffer = Buffer.from(await downloaded.arrayBuffer());
@@ -115,12 +116,11 @@ async function reoptimize(
   const optimized = await optimizeDecorImage(buffer);
 
   const path = `${destFolder}/${crypto.randomUUID()}.${optimized.extension}`;
-  const { error: uploadError } = await supabase.storage
-    .from("pages")
+  const { error: uploadError } = await storageFrom(supabase, "pages")
     .upload(path, optimized.buffer, { contentType: optimized.contentType, cacheControl: "31536000" });
   if (uploadError) return null;
 
-  const { data } = supabase.storage.from("pages").getPublicUrl(path);
+  const { data } = storageFrom(supabase, "pages").getPublicUrl(path);
   return { path, url: data.publicUrl };
 }
 

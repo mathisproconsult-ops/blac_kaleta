@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   blurStoredImage,
@@ -139,7 +140,7 @@ export async function createRecentWorkPhoto(
   const shouldBlur = fields.ageRestricted || (await isCategoryAgeRestricted(supabase, categoryId));
   let blurred: { path: string; url: string } | null = null;
   if (shouldBlur) {
-    const { data: downloaded } = await supabase.storage.from("media").download(uploadedImage.path);
+    const { data: downloaded } = await storageFrom(supabase, "media").download(uploadedImage.path);
     blurred = downloaded
       ? await createBlurredArtworkPreview(
           supabase,
@@ -230,8 +231,7 @@ export async function createRecentWorkVideoUpload(
   const shouldBlur = fields.ageRestricted || (await isCategoryAgeRestricted(supabase, categoryId));
   let blurred: { path: string; url: string } | null = null;
   if (shouldBlur) {
-    const { data: downloaded } = await supabase.storage
-      .from("media")
+    const { data: downloaded } = await storageFrom(supabase, "media")
       .download(uploadedVideo.thumbnailPath);
     blurred = downloaded
       ? await createBlurredArtworkPreview(
@@ -427,10 +427,10 @@ export async function deleteRecentWorkMedia(id: number, categoryId: number) {
     .maybeSingle();
 
   if (entry?.image_path) {
-    await supabase.storage.from("products").remove([entry.image_path]);
+    await storageFrom(supabase, "products").remove([entry.image_path]);
   }
   if (entry?.video_path) {
-    await supabase.storage.from("media").remove([entry.video_path]);
+    await storageFrom(supabase, "media").remove([entry.video_path]);
   }
 
   // Requête séparée et best-effort : la colonne peut ne pas encore exister
@@ -442,7 +442,7 @@ export async function deleteRecentWorkMedia(id: number, categoryId: number) {
     .maybeSingle();
   const blurredPath = (blurredRow as { image_blurred_path: string | null } | null)?.image_blurred_path;
   if (blurredPath) {
-    await supabase.storage.from("products").remove([blurredPath]);
+    await storageFrom(supabase, "products").remove([blurredPath]);
   }
 
   await supabase.from("recent_work_media").delete().eq("id", id);

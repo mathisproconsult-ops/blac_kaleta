@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 
 function kindFromMime(mimeType: string): "image" | "gif" | "pdf" | "other" {
@@ -57,7 +58,7 @@ export async function attachUploadedMedia(formData: FormData) {
 
 export async function deleteMedia(id: number, path: string) {
   const supabase = await createClient();
-  await supabase.storage.from("media").remove([path]);
+  await storageFrom(supabase, "media").remove([path]);
   await supabase.from("media").delete().eq("id", id);
 
   revalidatePath("/admin/media");
@@ -101,7 +102,7 @@ export async function bulkMediaAction(formData: FormData) {
   } else if (bulkAction === "supprimer") {
     const { data: rows } = await supabase.from("media").select("path").in("id", ids);
     if (rows && rows.length > 0) {
-      await supabase.storage.from("media").remove(rows.map((row) => row.path));
+      await storageFrom(supabase, "media").remove(rows.map((row) => row.path));
     }
     await supabase.from("media").delete().in("id", ids);
   } else {

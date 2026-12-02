@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { storageFrom } from "@/lib/storage/server";
 
 export type QualityCheckResult = {
   imageId: number;
@@ -64,7 +65,7 @@ export async function checkImageQuality(imageId: number): Promise<QualityCheckRe
   const errors: string[] = [];
 
   if (image.path) {
-    const { data: downloaded, error: downloadError } = await supabase.storage.from("products").download(image.path);
+    const { data: downloaded, error: downloadError } = await storageFrom(supabase, "products").download(image.path);
     if (downloaded) {
       const buffer = Buffer.from(await downloaded.arrayBuffer());
       const crop = await cropCenterAsDataUrl(buffer);
@@ -77,8 +78,7 @@ export async function checkImageQuality(imageId: number): Promise<QualityCheckRe
   }
 
   if (image.original_path) {
-    const { data: downloaded, error: downloadError } = await supabase.storage
-      .from("artwork-originals")
+    const { data: downloaded, error: downloadError } = await storageFrom(supabase, "artwork-originals")
       .download(image.original_path);
     if (downloaded) {
       const buffer = Buffer.from(await downloaded.arrayBuffer());
