@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 import { optimizeAndStoreDecorImage } from "@/lib/artwork-storage";
 
@@ -37,7 +38,7 @@ async function updateLogo(supabase: SupabaseClient, formData: FormData) {
     }
 
     if (current?.header_logo_path) {
-      await supabase.storage.from("pages").remove([current.header_logo_path]);
+      await storageFrom(supabase, "pages").remove([current.header_logo_path]);
     }
   } else if (removeLogo) {
     const { data: current } = await supabase
@@ -57,7 +58,7 @@ async function updateLogo(supabase: SupabaseClient, formData: FormData) {
     }
 
     if (current?.header_logo_path) {
-      await supabase.storage.from("pages").remove([current.header_logo_path]);
+      await storageFrom(supabase, "pages").remove([current.header_logo_path]);
     }
   }
 }

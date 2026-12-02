@@ -12,6 +12,7 @@ import { DecorBackfillButton } from "./decor-backfill-button";
 import { WatermarkBackfillButton } from "./watermark-backfill-button";
 import { QualityRepairButton } from "./quality-repair-button";
 import { StorageCleanupButton } from "./storage-cleanup-button";
+import { FirebaseMigrationButton } from "./firebase-migration-button";
 import {
   attachUploadedMedia,
   bulkMediaAction,
@@ -24,6 +25,10 @@ import {
 export const metadata: Metadata = {
   title: "Médiathèque — Admin Blac_Kaleta",
 };
+
+// Laisse le temps aux outils de la page (migration Firebase, retraitements)
+// de traiter leurs lots sans être coupés.
+export const maxDuration = 300;
 
 type MediaRow = {
   id: number;
@@ -157,6 +162,7 @@ export default async function MediaPage({
       </p>
 
       <div className="mt-4 flex flex-col gap-4 border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <FirebaseMigrationButton />
         <MigrateImagesButton />
         <ReprocessImagesButton />
         <DecorBackfillButton />

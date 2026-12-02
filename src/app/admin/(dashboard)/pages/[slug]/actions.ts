@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 import { optimizeAndStoreDecorImage } from "@/lib/artwork-storage";
 import type { AccordionItem, BlockType } from "@/lib/page-blocks";
@@ -165,7 +166,7 @@ export async function uploadImageBlock(
         .eq("id", id);
 
       if (oldPath) {
-        await supabase.storage.from("pages").remove([oldPath]);
+        await storageFrom(supabase, "pages").remove([oldPath]);
       }
     }
   } else if (typeof alt === "string") {
@@ -192,7 +193,7 @@ export async function deleteBlock(
   const supabase = await createClient();
 
   if (imagePath) {
-    await supabase.storage.from("pages").remove([imagePath]);
+    await storageFrom(supabase, "pages").remove([imagePath]);
   }
   await supabase.from("page_blocks").delete().eq("id", id);
 

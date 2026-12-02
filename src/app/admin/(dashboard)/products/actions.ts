@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { blurStoredImage, protectAndStoreArtworkImage } from "@/lib/artwork-storage";
@@ -358,8 +359,7 @@ async function syncDigitalBook(supabase: SupabaseClient, productId: number, form
     const previousPath = (existing as { digital_file_path: string | null } | null)?.digital_file_path;
 
     const path = `digital-books/${productId}/${crypto.randomUUID()}-${file.name}`;
-    const { error: uploadError } = await supabase.storage
-      .from("artwork-originals")
+    const { error: uploadError } = await storageFrom(supabase, "artwork-originals")
       .upload(path, file, { contentType: file.type || "application/pdf" });
 
     if (uploadError) {
@@ -368,7 +368,7 @@ async function syncDigitalBook(supabase: SupabaseClient, productId: number, form
       updates.digital_file_path = path;
       updates.digital_file_name = file.name;
       if (previousPath) {
-        await supabase.storage.from("artwork-originals").remove([previousPath]);
+        await storageFrom(supabase, "artwork-originals").remove([previousPath]);
       }
     }
   }
@@ -472,17 +472,15 @@ export async function updateProduct(id: number, formData: FormData) {
 export async function deleteProduct(id: number) {
   const supabase = await createClient();
 
-  const { data: files } = await supabase.storage.from("products").list(String(id));
+  const { data: files } = await storageFrom(supabase, "products").list(String(id));
   if (files && files.length > 0) {
-    await supabase.storage
-      .from("products")
+    await storageFrom(supabase, "products")
       .remove(files.map((file) => `${id}/${file.name}`));
   }
 
-  const { data: originalFiles } = await supabase.storage.from("artwork-originals").list(String(id));
+  const { data: originalFiles } = await storageFrom(supabase, "artwork-originals").list(String(id));
   if (originalFiles && originalFiles.length > 0) {
-    await supabase.storage
-      .from("artwork-originals")
+    await storageFrom(supabase, "artwork-originals")
       .remove(originalFiles.map((file) => `${id}/${file.name}`));
   }
 
@@ -496,7 +494,7 @@ export async function deleteProduct(id: number) {
   const digitalFilePath = (digitalBookRow as { digital_file_path: string | null } | null)
     ?.digital_file_path;
   if (digitalFilePath) {
-    await supabase.storage.from("artwork-originals").remove([digitalFilePath]);
+    await storageFrom(supabase, "artwork-originals").remove([digitalFilePath]);
   }
 
   await supabase.from("products").delete().eq("id", id);
@@ -513,8 +511,7 @@ export async function getOriginalImageDownloadUrl(
   originalPath: string,
 ): Promise<{ url: string | null; error: string | null }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.storage
-    .from("artwork-originals")
+  const { data, error } = await storageFrom(supabase, "artwork-originals")
     .createSignedUrl(originalPath, 60);
 
   if (error || !data) {
@@ -527,9 +524,9 @@ export async function getOriginalImageDownloadUrl(
 
 export async function deleteProductImage(imageId: number, path: string, originalPath: string | null) {
   const supabase = await createClient();
-  await supabase.storage.from("products").remove([path]);
+  await storageFrom(supabase, "products").remove([path]);
   if (originalPath) {
-    await supabase.storage.from("artwork-originals").remove([originalPath]);
+    await storageFrom(supabase, "artwork-originals").remove([originalPath]);
   }
   await supabase.from("product_images").delete().eq("id", imageId);
   revalidatePath("/admin/products");
@@ -629,10 +626,9 @@ export async function bulkProductAction(formData: FormData) {
     await supabase.from("products").update({ deleted_at: null }).in("id", ids);
   } else if (bulkAction === "supprimer") {
     for (const id of ids) {
-      const { data: files } = await supabase.storage.from("products").list(String(id));
+      const { data: files } = await storageFrom(supabase, "products").list(String(id));
       if (files && files.length > 0) {
-        await supabase.storage
-          .from("products")
+        await storageFrom(supabase, "products")
           .remove(files.map((file) => `${id}/${file.name}`));
       }
     }

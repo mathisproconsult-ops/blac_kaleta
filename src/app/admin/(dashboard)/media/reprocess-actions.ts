@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
+import { parseStorageUrl } from "@/lib/storage/urls";
 import { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -10,9 +12,8 @@ type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 // peuvent être dans "products" (tout premier bucket) ou "media" (bucket
 // utilisé depuis) selon leur ancienneté.
 function parseBucketAndPath(url: string): { bucket: string; path: string } | null {
-  const match = url.match(/\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/);
-  if (!match) return null;
-  return { bucket: match[1], path: decodeURIComponent(match[2]) };
+  // Gère les URL Supabase comme Firebase (voir src/lib/storage/urls.ts).
+  return parseStorageUrl(url);
 }
 
 export type ReprocessImageRef = { id: number; productId: number };
@@ -140,8 +141,7 @@ export async function reprocessOneImage(imageId: number): Promise<ReprocessResul
   }
 
   try {
-    const { data: downloaded, error: downloadError } = await supabase.storage
-      .from(located.bucket)
+    const { data: downloaded, error: downloadError } = await storageFrom(supabase, located.bucket)
       .download(located.path);
     if (downloadError || !downloaded) {
       throw new Error(downloadError?.message ?? "téléchargement vide");
@@ -164,19 +164,18 @@ export async function reprocessOneImage(imageId: number): Promise<ReprocessResul
       const thumbDestPath = `${image.product_id}/${imageId}-${Date.now()}-thumb.${thumbnailImage.extension}`;
 
       const [originalUpload, publicUpload, thumbnailUpload] = await Promise.all([
-        supabase.storage
-          .from("artwork-originals")
+        storageFrom(supabase, "artwork-originals")
           .upload(destPath, sourceBuffer, {
             contentType: "image/*",
             upsert: true,
             cacheControl: "31536000",
           }),
-        supabase.storage.from("products").upload(destPath, protectedImage.buffer, {
+        storageFrom(supabase, "products").upload(destPath, protectedImage.buffer, {
           contentType: protectedImage.contentType,
           upsert: true,
           cacheControl: "31536000",
         }),
-        supabase.storage.from("products").upload(thumbDestPath, thumbnailImage.buffer, {
+        storageFrom(supabase, "products").upload(thumbDestPath, thumbnailImage.buffer, {
           contentType: thumbnailImage.contentType,
           upsert: true,
           cacheControl: "31536000",
@@ -185,14 +184,14 @@ export async function reprocessOneImage(imageId: number): Promise<ReprocessResul
       if (originalUpload.error) throw new Error(`original : ${originalUpload.error.message}`);
       if (publicUpload.error) throw new Error(`public : ${publicUpload.error.message}`);
 
-      const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
+      const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
       const updates: Record<string, unknown> = {
         path: destPath,
         url: publicUrlData.publicUrl,
         original_path: destPath,
       };
       if (!thumbnailUpload.error) {
-        const { data: thumbUrlData } = supabase.storage.from("products").getPublicUrl(thumbDestPath);
+        const { data: thumbUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbDestPath);
         updates.thumbnail_path = thumbDestPath;
         updates.thumbnail_url = thumbUrlData.publicUrl;
       }
@@ -232,8 +231,7 @@ export async function reprocessOneImage(imageId: number): Promise<ReprocessResul
     // celle-ci à partir de la copie déjà en ligne (pas besoin de l'original).
     const thumbnailImage = await protectArtworkImage(sourceBuffer, THUMBNAIL_MAX_DIMENSION);
     const thumbDestPath = `${image.product_id}/${imageId}-${Date.now()}-thumb.${thumbnailImage.extension}`;
-    const { error: thumbnailUploadError } = await supabase.storage
-      .from("products")
+    const { error: thumbnailUploadError } = await storageFrom(supabase, "products")
       .upload(thumbDestPath, thumbnailImage.buffer, {
         contentType: thumbnailImage.contentType,
         upsert: true,
@@ -241,7 +239,7 @@ export async function reprocessOneImage(imageId: number): Promise<ReprocessResul
       });
     if (thumbnailUploadError) throw new Error(`vignette : ${thumbnailUploadError.message}`);
 
-    const { data: thumbUrlData } = supabase.storage.from("products").getPublicUrl(thumbDestPath);
+    const { data: thumbUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbDestPath);
     const updates: Record<string, unknown> = {
       thumbnail_path: thumbDestPath,
       thumbnail_url: thumbUrlData.publicUrl,

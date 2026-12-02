@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type RepairImageRef = { id: number };
@@ -110,8 +111,7 @@ export async function checkImageForDoubleCompression(ref: RepairImageRef): Promi
     };
   }
 
-  const { data: downloaded, error: downloadError } = await supabase.storage
-    .from("artwork-originals")
+  const { data: downloaded, error: downloadError } = await storageFrom(supabase, "artwork-originals")
     .download(image.original_path);
   if (!downloaded) {
     return {
@@ -196,8 +196,7 @@ export async function repairImage(ref: RepairImageRef, status: CheckStatus): Pro
   let sourceError: string | null = null;
 
   if (status === "candidate_clean_source" && image.original_path) {
-    const { data: downloaded, error: downloadError } = await supabase.storage
-      .from("artwork-originals")
+    const { data: downloaded, error: downloadError } = await storageFrom(supabase, "artwork-originals")
       .download(image.original_path);
     if (downloaded) {
       sourceBuffer = Buffer.from(await downloaded.arrayBuffer());
@@ -210,8 +209,7 @@ export async function repairImage(ref: RepairImageRef, status: CheckStatus): Pro
       .select("id, path")
       .eq("product_id", image.product_id);
     if (mediaRows && mediaRows.length === 1) {
-      const { data: downloaded, error: downloadError } = await supabase.storage
-        .from("media")
+      const { data: downloaded, error: downloadError } = await storageFrom(supabase, "media")
         .download(mediaRows[0].path);
       if (downloaded) {
         sourceBuffer = Buffer.from(await downloaded.arrayBuffer());
@@ -244,15 +242,15 @@ export async function repairImage(ref: RepairImageRef, status: CheckStatus): Pro
   const thumbDestPath = `${image.product_id}/${ref.id}-${Date.now()}-thumb.${thumbnailImage.extension}`;
 
   const [publicUpload, thumbnailUpload, originalUpload] = await Promise.all([
-    supabase.storage.from("products").upload(destPath, protectedImage.buffer, {
+    storageFrom(supabase, "products").upload(destPath, protectedImage.buffer, {
       contentType: protectedImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage.from("products").upload(thumbDestPath, thumbnailImage.buffer, {
+    storageFrom(supabase, "products").upload(thumbDestPath, thumbnailImage.buffer, {
       contentType: thumbnailImage.contentType,
       cacheControl: "31536000",
     }),
-    supabase.storage.from("artwork-originals").upload(destPath, sourceBuffer, {
+    storageFrom(supabase, "artwork-originals").upload(destPath, sourceBuffer, {
       contentType: "application/octet-stream",
       cacheControl: "31536000",
     }),
@@ -266,7 +264,7 @@ export async function repairImage(ref: RepairImageRef, status: CheckStatus): Pro
     };
   }
 
-  const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
+  const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
   const updates: Record<string, unknown> = {
     path: destPath,
     url: publicUrlData.publicUrl,
@@ -274,7 +272,7 @@ export async function repairImage(ref: RepairImageRef, status: CheckStatus): Pro
     height: protectedImage.height,
   };
   if (!thumbnailUpload.error) {
-    const { data: thumbUrlData } = supabase.storage.from("products").getPublicUrl(thumbDestPath);
+    const { data: thumbUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbDestPath);
     updates.thumbnail_path = thumbDestPath;
     updates.thumbnail_url = thumbUrlData.publicUrl;
   }

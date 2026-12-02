@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { storageFrom } from "@/lib/storage/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -115,7 +116,7 @@ async function listAllFiles(
 ): Promise<StoredFile[]> {
   const files: StoredFile[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await supabase.storage.from(bucket).list(prefix, {
+    const { data, error } = await storageFrom(supabase, bucket).list(prefix, {
       limit: PAGE_SIZE,
       offset,
       sortBy: { column: "name", order: "asc" },
@@ -147,7 +148,12 @@ function buildFileNameIndex(references: string): Set<string> {
   for (const match of references.matchAll(FILE_NAME_PATTERN)) {
     index.add(match[0]);
     try {
-      index.add(decodeURIComponent(match[0]));
+      const decoded = decodeURIComponent(match[0]);
+      index.add(decoded);
+      // URL Firebase : le chemin complet est encodé d'un bloc
+      // ("products%2F12%2Fphoto.webp"), le nom seul n'apparaît qu'après
+      // décodage.
+      index.add(decoded.split("/").pop() ?? decoded);
     } catch {
       // Séquence %xx invalide : la forme brute suffit.
     }
@@ -167,6 +173,8 @@ function isReferenced(path: string, references: string, fileNames: Set<string>):
   // Une URL publique peut contenir le chemin encodé (espaces, accents…).
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   if (encoded !== path && references.includes(encoded)) return true;
+  // URL Firebase : "{bucket}/{chemin}" encodé d'un bloc, "/" compris.
+  if (references.includes(encodeURIComponent(path))) return true;
   // JSON.stringify échappe les "/" seulement dans de rares cas, mais un
   // chemin peut aussi avoir été enregistré avec des "\/".
   return references.includes(path.replaceAll("/", "\\/"));
@@ -236,7 +244,7 @@ export async function deleteUnusedFiles(
     let deletedBytes = 0;
     for (let i = 0; i < toDelete.length; i += DELETE_BATCH_SIZE) {
       const batch = toDelete.slice(i, i + DELETE_BATCH_SIZE);
-      const { data, error } = await supabase.storage.from(bucket).remove(batch);
+      const { data, error } = await storageFrom(supabase, bucket).remove(batch);
       if (error) {
         return {
           ok: false,

@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { storageFrom } from "@/lib/storage/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -46,7 +47,7 @@ export async function protectAndStoreArtworkImage(
   mimeType: string,
 ): Promise<StoredArtworkImage | null> {
   if (mimeType === "image/gif") {
-    const { data } = supabase.storage.from("media").getPublicUrl(sourcePath);
+    const { data } = storageFrom(supabase, "media").getPublicUrl(sourcePath);
     return {
       path: sourcePath,
       url: data.publicUrl,
@@ -62,8 +63,7 @@ export async function protectAndStoreArtworkImage(
     };
   }
 
-  const { data: downloaded, error: downloadError } = await supabase.storage
-    .from("media")
+  const { data: downloaded, error: downloadError } = await storageFrom(supabase, "media")
     .download(sourcePath);
   if (downloadError || !downloaded) {
     console.error("protectAndStoreArtworkImage download", sourcePath, downloadError);
@@ -102,23 +102,19 @@ export async function protectAndStoreArtworkImage(
   // jamais re-télécharger un fichier déjà vu. Sans ce réglage, Supabase
   // Storage retombe sur 1h par défaut.
   const [publicUpload, originalUpload, thumbnailUpload, hqUpload] = await Promise.all([
-    supabase.storage
-      .from("products")
+    storageFrom(supabase, "products")
       .upload(destPath, protectedImage.buffer, {
         contentType: protectedImage.contentType,
         cacheControl: "31536000",
       }),
-    supabase.storage
-      .from("artwork-originals")
+    storageFrom(supabase, "artwork-originals")
       .upload(destPath, originalBuffer, { contentType: mimeType, cacheControl: "31536000" }),
-    supabase.storage
-      .from("products")
+    storageFrom(supabase, "products")
       .upload(thumbnailDestPath, thumbnailImage.buffer, {
         contentType: thumbnailImage.contentType,
         cacheControl: "31536000",
       }),
-    supabase.storage
-      .from("products")
+    storageFrom(supabase, "products")
       .upload(hqDestPath, hqImage.buffer, {
         contentType: hqImage.contentType,
         cacheControl: "31536000",
@@ -139,9 +135,9 @@ export async function protectAndStoreArtworkImage(
     console.error("protectAndStoreArtworkImage hqUpload", hqDestPath, hqUpload.error);
   }
 
-  const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
-  const { data: thumbnailUrlData } = supabase.storage.from("products").getPublicUrl(thumbnailDestPath);
-  const { data: hqUrlData } = supabase.storage.from("products").getPublicUrl(hqDestPath);
+  const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
+  const { data: thumbnailUrlData } = storageFrom(supabase, "products").getPublicUrl(thumbnailDestPath);
+  const { data: hqUrlData } = storageFrom(supabase, "products").getPublicUrl(hqDestPath);
 
   return {
     path: destPath,
@@ -184,8 +180,7 @@ export async function createBlurredArtworkPreview(
   }
 
   const destPath = `${destFolder}/${crypto.randomUUID()}-blur.${blurred.extension}`;
-  const { error } = await supabase.storage
-    .from("products")
+  const { error } = await storageFrom(supabase, "products")
     .upload(destPath, blurred.buffer, {
       contentType: blurred.contentType,
       cacheControl: "31536000",
@@ -196,7 +191,7 @@ export async function createBlurredArtworkPreview(
     return null;
   }
 
-  const { data: publicUrlData } = supabase.storage.from("products").getPublicUrl(destPath);
+  const { data: publicUrlData } = storageFrom(supabase, "products").getPublicUrl(destPath);
   return { path: destPath, url: publicUrlData.publicUrl };
 }
 
@@ -209,7 +204,7 @@ export async function blurStoredImage(
   sourceBucket: string,
   sourcePath: string,
 ): Promise<{ path: string; url: string } | null> {
-  const { data: downloaded, error } = await supabase.storage.from(sourceBucket).download(sourcePath);
+  const { data: downloaded, error } = await storageFrom(supabase, sourceBucket).download(sourcePath);
   if (error || !downloaded) {
     console.error("blurStoredImage download", sourceBucket, sourcePath, error);
     return null;
@@ -231,14 +226,13 @@ export async function optimizeAndStoreDecorImage(
 ): Promise<{ path: string; url: string } | null> {
   if (file.type === "image/gif") {
     const path = `${destFolder}/${crypto.randomUUID()}-${file.name}`;
-    const { error } = await supabase.storage
-      .from(bucket)
+    const { error } = await storageFrom(supabase, bucket)
       .upload(path, file, { contentType: file.type, cacheControl: "31536000" });
     if (error) {
       console.error("optimizeAndStoreDecorImage gif upload", path, error);
       return null;
     }
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+    const { data } = storageFrom(supabase, bucket).getPublicUrl(path);
     return { path, url: data.publicUrl };
   }
 
@@ -252,8 +246,7 @@ export async function optimizeAndStoreDecorImage(
   }
 
   const path = `${destFolder}/${crypto.randomUUID()}.${optimized.extension}`;
-  const { error } = await supabase.storage
-    .from(bucket)
+  const { error } = await storageFrom(supabase, bucket)
     .upload(path, optimized.buffer, {
       contentType: optimized.contentType,
       cacheControl: "31536000",
@@ -263,6 +256,6 @@ export async function optimizeAndStoreDecorImage(
     return null;
   }
 
-  const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+  const { data } = storageFrom(supabase, bucket).getPublicUrl(path);
   return { path, url: data.publicUrl };
 }

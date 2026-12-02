@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { storageFrom } from "@/lib/storage/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type SelectionType = "single" | "multiple";
@@ -90,13 +91,12 @@ async function uploadDigitalFile(
   file: File,
 ) {
   const path = `options/${crypto.randomUUID()}-${file.name}`;
-  const { error } = await supabase.storage
-    .from("media")
+  const { error } = await storageFrom(supabase, "media")
     .upload(path, file, { contentType: file.type, cacheControl: "31536000" });
 
   if (error) return null;
 
-  const { data } = supabase.storage.from("media").getPublicUrl(path);
+  const { data } = storageFrom(supabase, "media").getPublicUrl(path);
   return { path, url: data.publicUrl, filename: file.name };
 }
 
@@ -187,7 +187,7 @@ export async function updateOptionChoice(id: number, formData: FormData) {
   }
 
   if (deleteOldFile && previousFilePath) {
-    await supabase.storage.from("media").remove([previousFilePath]);
+    await storageFrom(supabase, "media").remove([previousFilePath]);
   }
 
   await supabase.from("option_choices").update(updates).eq("id", id);
@@ -205,7 +205,7 @@ export async function deleteOptionChoice(id: number) {
     .maybeSingle();
 
   if (current?.digital_file_path) {
-    await supabase.storage.from("media").remove([current.digital_file_path]);
+    await storageFrom(supabase, "media").remove([current.digital_file_path]);
   }
 
   await supabase.from("option_choices").delete().eq("id", id);

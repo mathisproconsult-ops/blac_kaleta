@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { storageFrom } from "@/lib/storage/server";
 
 export type DownloadResult = { url: string | null; error: string | null };
 
@@ -47,8 +48,7 @@ export async function getDigitalBookDownloadUrl(
     return { url: null, error: "Ce produit n'est pas un livre numérique disponible au téléchargement." };
   }
 
-  const { data: signed, error } = await supabase.storage
-    .from("artwork-originals")
+  const { data: signed, error } = await storageFrom(supabase, "artwork-originals")
     .createSignedUrl(product.digital_file_path, 300);
 
   if (error || !signed) {

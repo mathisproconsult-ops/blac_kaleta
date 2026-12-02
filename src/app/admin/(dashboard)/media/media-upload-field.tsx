@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { uploadToStorage } from "@/lib/storage/client";
 import { compressImageFile, MAX_UPLOAD_BYTES } from "@/lib/compress-image";
 
 type UploadedFile = { path: string; url: string; filename: string; mimeType: string };
@@ -22,7 +22,6 @@ export function MediaUploadField() {
 
     setPending(true);
     setError(null);
-    const supabase = createClient();
     const results: UploadedFile[] = [];
 
     for (const file of files) {
@@ -35,16 +34,15 @@ export function MediaUploadField() {
 
       const toUpload = await compressImageFile(file);
       const path = `library/${crypto.randomUUID()}-${toUpload.name}`;
-      const { error: uploadError } = await supabase.storage
-        .from("media")
-        .upload(path, toUpload, { contentType: toUpload.type, cacheControl: "31536000" });
+      const upload = await uploadToStorage("media", path, toUpload, { contentType: toUpload.type, cacheControl: "31536000" });
+      const uploadError = upload.error;
 
       if (uploadError) {
         setError(`Échec de l'envoi de « ${file.name} » : ${uploadError.message}`);
         continue;
       }
 
-      const { data } = supabase.storage.from("media").getPublicUrl(path);
+      const data = { publicUrl: upload.publicUrl ?? "" };
       results.push({
         path,
         url: data.publicUrl,
