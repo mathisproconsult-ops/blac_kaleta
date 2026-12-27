@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { NATIVE_PAGES } from "@/lib/page-paths";
 import { isMissingTable, PAGE_VISIBILITY_TAG } from "@/lib/page-visibility";
+import { SKETCHBOOK_TAG } from "@/lib/sketchbook-shared";
 
 export type VisibilityResult = { error: string | null };
 
@@ -15,7 +16,15 @@ export async function setPageVisibility(path: string, visible: boolean): Promise
 
   const supabase = await createClient();
 
-  if (!NATIVE_PAGES.some((page) => page.path === path)) {
+  const sketchbookSlug = path.startsWith("/sketchbook/") ? path.slice("/sketchbook/".length) : null;
+  if (sketchbookSlug !== null) {
+    const { data: book } = await supabase
+      .from("sketchbooks")
+      .select("id")
+      .eq("slug", sketchbookSlug)
+      .maybeSingle();
+    if (!book) return { error: "Ce carnet n'existe plus." };
+  } else if (!NATIVE_PAGES.some((page) => page.path === path)) {
     const { data: page } = await supabase
       .from("pages")
       .select("id")
@@ -49,6 +58,7 @@ export async function setPageVisibility(path: string, visible: boolean): Promise
   // updateTag : expiration immédiate, le prochain visiteur lit la nouvelle
   // valeur. revalidatePath : régénère aussi les pages pré-rendues (Contact).
   updateTag(PAGE_VISIBILITY_TAG);
+  if (sketchbookSlug !== null) updateTag(SKETCHBOOK_TAG);
   revalidatePath("/", "layout");
   return { error: null };
 }

@@ -11,7 +11,7 @@ import {
 type Phase = "idle" | "running" | "done" | "error";
 
 type FailedImage = {
-  kind: "product" | "media";
+  kind: WatermarkImageRef["kind"];
   id: number;
   message: string;
   productId?: number;
@@ -84,7 +84,7 @@ export function WatermarkBackfillButton() {
       </button>
       <p className="text-xs text-zinc-400">
         Recrée le filigrane de chaque photo d&apos;œuvre (Boutique et toutes
-        les catégories d&apos;Œuvres récentes) à partir de l&apos;image
+        les catégories d&apos;Œuvres récentes, pages du Sketchbook) à partir de l&apos;image
         d&apos;origine — passe au nouveau filigrane en bas à droite (au lieu
         du motif répété) et corrige l&apos;affichage en carrés vides causé
         par une police manquante sur le serveur. Peut prendre plusieurs

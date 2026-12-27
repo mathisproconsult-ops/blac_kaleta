@@ -1,5 +1,6 @@
 "use server";
 
+import { isMissingTable } from "@/lib/page-visibility";
 import { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -32,6 +33,7 @@ const ALL_TABLES = [
   "contact_messages",
   "customers",
   "footer_links",
+  "hidden_pages",
   "media",
   "menu_items",
   "option_choices",
@@ -48,10 +50,17 @@ const ALL_TABLES = [
   "recent_work_categories",
   "recent_work_media",
   "settings",
+  "sketchbook_pages",
+  "sketchbooks",
   "social_links",
   "techniques",
   "translation_cache",
 ];
+
+// Tables ajoutées par les migrations 0044 et 0046 : tant qu'elles n'existent
+// pas, aucun fichier ne peut y être référencé. L'outil reste donc utilisable
+// avant l'exécution de ces migrations.
+const OPTIONAL_TABLES = ["hidden_pages", "sketchbook_pages", "sketchbooks"];
 
 const MIN_AGE_HOURS = 24;
 const PAGE_SIZE = 1000;
@@ -93,6 +102,7 @@ async function loadAllReferences(supabase: SupabaseClient): Promise<string> {
         .from(table)
         .select("*")
         .range(from, from + PAGE_SIZE - 1);
+      if (error && OPTIONAL_TABLES.includes(table) && isMissingTable(error)) break;
       if (error) {
         throw new Error(`Lecture de la table « ${table} » impossible : ${error.message}`);
       }

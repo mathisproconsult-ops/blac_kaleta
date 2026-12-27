@@ -1,11 +1,13 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { protectStoredOriginal } from "@/lib/artwork-storage";
+import { SKETCHBOOK_TAG, sketchbookFolder } from "@/lib/sketchbook-shared";
 import { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
-export type WatermarkImageRef = { kind: "product" | "media"; id: number };
+export type WatermarkImageRef = { kind: "product" | "media" | "sketchbook"; id: number };
 
 // Recense toutes les photos déjà passées par le filigrane (originaux
 // conservés pour les produits, copie publique pour les entrées Photo
@@ -81,7 +83,17 @@ export async function listImagesNeedingWatermarkRefresh(): Promise<{
     (row): WatermarkImageRef => ({ kind: "media", id: row.id }),
   );
 
-  return { images: [...productImages, ...mediaImages], error: null };
+  // Pages de sketchbook : absentes tant que la migration 0046 n'est pas
+  // appliquée (données nulles, rien à régénérer).
+  const { data: sketchbookRows } = await supabase
+    .from("sketchbook_pages")
+    .select("id")
+    .order("id", { ascending: true });
+  const sketchbookImages = ((sketchbookRows ?? []) as { id: number }[]).map(
+    (row): WatermarkImageRef => ({ kind: "sketchbook", id: row.id }),
+  );
+
+  return { images: [...productImages, ...mediaImages, ...sketchbookImages], error: null };
 }
 
 export type WatermarkResult = {
@@ -533,6 +545,39 @@ async function regenerateMediaWatermark(
   return { status: "done", ...context };
 }
 
+async function regenerateSketchbookWatermark(
+  supabase: SupabaseClient,
+  id: number,
+): Promise<WatermarkResult> {
+  const { data: page, error } = await supabase
+    .from("sketchbook_pages")
+    .select("sketchbook_id, original_path, path, thumbnail_path, high_quality_path, sketchbooks(title)")
+    .eq("id", id)
+    .maybeSingle();
+  if (error || !page) return { status: "error", message: "Page de carnet introuvable." };
+  const title = (page as { sketchbooks?: { title?: string } | null }).sketchbooks?.title;
+  const context = { title: `${title ?? "Carnet"} (page de sketchbook)` };
+
+  const stored = await protectStoredOriginal(
+    supabase,
+    sketchbookFolder(page.sketchbook_id),
+    page.original_path,
+  );
+  const { data: updated, error: updateError } = await supabase
+    .from("sketchbook_pages")
+    .update(stored)
+    .eq("id", id)
+    .select("id");
+  const obsolete = updateError || updated.length === 0 ? stored : page;
+  await supabase.storage
+    .from("products")
+    .remove([obsolete.path, obsolete.thumbnail_path, obsolete.high_quality_path]);
+  if (updateError || updated.length === 0) {
+    return { status: "error", message: "Mise à jour en base refusée.", ...context };
+  }
+  return { status: "done", ...context };
+}
+
 // Traite UNE image — appelé en boucle depuis le navigateur (même principe
 // que les autres outils de retraitement en masse), pour donner une
 // progression réelle et rester loin de toute limite de temps d'exécution
@@ -540,6 +585,7 @@ async function regenerateMediaWatermark(
 export async function regenerateWatermarkForImage(ref: WatermarkImageRef): Promise<WatermarkResult> {
   const supabase = await createClient();
   try {
+    if (ref.kind === "sketchbook") return await regenerateSketchbookWatermark(supabase, ref.id);
     return ref.kind === "product"
       ? await regenerateProductWatermark(supabase, ref.id)
       : await regenerateMediaWatermark(supabase, ref.id);
@@ -550,6 +596,7 @@ export async function regenerateWatermarkForImage(ref: WatermarkImageRef): Promi
 }
 
 export async function revalidateAfterWatermarkRefresh() {
+  updateTag(SKETCHBOOK_TAG);
   revalidatePath("/admin/products");
   revalidatePath("/admin/oeuvres-recentes");
   revalidatePath("/");

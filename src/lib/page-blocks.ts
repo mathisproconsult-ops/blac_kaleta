@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 
 export const RESERVED_SLUGS = [
+  "sketchbook",
   "home",
   "boutique",
   "contact",

@@ -30,6 +30,7 @@ export default async function AdminDashboardLayout({
       ],
     },
     { type: "link", label: "Œuvres récentes", href: "/admin/oeuvres-recentes" },
+    { type: "link", label: "Sketchbook", href: "/admin/sketchbook" },
     { type: "link", label: "Médias", href: "/admin/media" },
     { type: "link", label: "Clients", href: "/admin/customers" },
     { type: "link", label: "Messages", href: "/admin/messages" },

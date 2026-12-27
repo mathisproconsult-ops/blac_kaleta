@@ -266,3 +266,83 @@ export async function optimizeAndStoreDecorImage(
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return { path, url: data.publicUrl };
 }
+
+export type StoredSketchbookPage = {
+  original_path: string;
+  path: string;
+  url: string;
+  thumbnail_path: string;
+  thumbnail_url: string;
+  high_quality_path: string;
+  high_quality_url: string;
+  width: number;
+  height: number;
+  high_quality_width: number;
+  high_quality_height: number;
+};
+
+// Même chaîne que protectAndStoreArtworkImage (filigrane, vignette, version
+// haute qualité), mais pour une page de sketchbook dont l'original est DÉJÀ
+// dans le bucket privé : il n'a jamais transité par un bucket public. Sert à
+// l'import comme à la régénération du filigrane.
+//
+// Lève une erreur au moindre échec, après avoir retiré les fichiers déjà
+// écrits : une page de carnet est complète ou n'existe pas.
+export async function protectStoredOriginal(
+  supabase: SupabaseClient,
+  destFolder: string,
+  originalPath: string,
+): Promise<StoredSketchbookPage> {
+  const { data: downloaded, error: downloadError } = await supabase.storage
+    .from("artwork-originals")
+    .download(originalPath);
+  if (downloadError || !downloaded) {
+    throw new Error(`Original illisible : ${downloadError?.message || "fichier absent"}`);
+  }
+  const original = Buffer.from(await downloaded.arrayBuffer());
+
+  const { protectArtworkImage, THUMBNAIL_MAX_DIMENSION } = await import("@/lib/image-protection");
+  const { getSettings } = await import("@/lib/settings");
+  const settings = await getSettings();
+  const [main, thumbnail, highQuality] = await Promise.all([
+    protectArtworkImage(original),
+    protectArtworkImage(original, THUMBNAIL_MAX_DIMENSION),
+    protectArtworkImage(original, settings.image_hq_max_dimension, settings.image_hq_quality),
+  ]);
+
+  const base = `${destFolder}/${crypto.randomUUID()}`;
+  const bucket = supabase.storage.from("products");
+  const files = [
+    { path: `${base}.${main.extension}`, image: main },
+    { path: `${base}-thumb.${thumbnail.extension}`, image: thumbnail },
+    { path: `${base}-hq.${highQuality.extension}`, image: highQuality },
+  ];
+  const uploads = await Promise.all(
+    files.map(({ path, image }) =>
+      bucket.upload(path, image.buffer, {
+        contentType: image.contentType,
+        cacheControl: "31536000",
+      }),
+    ),
+  );
+  const failed = uploads.find((upload) => upload.error);
+  if (failed?.error) {
+    await bucket.remove(files.map((file) => file.path));
+    throw new Error(`Enregistrement impossible : ${failed.error.message}`);
+  }
+
+  const url = (path: string) => bucket.getPublicUrl(path).data.publicUrl;
+  return {
+    original_path: originalPath,
+    path: files[0].path,
+    url: url(files[0].path),
+    thumbnail_path: files[1].path,
+    thumbnail_url: url(files[1].path),
+    high_quality_path: files[2].path,
+    high_quality_url: url(files[2].path),
+    width: main.width,
+    height: main.height,
+    high_quality_width: highQuality.width,
+    high_quality_height: highQuality.height,
+  };
+}

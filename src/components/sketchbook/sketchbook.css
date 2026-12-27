@@ -1,0 +1,118 @@
+/* Livre à feuilleter du sketchbook (StPageFlip + habillage). */
+
+.sketchbook-stage {
+  aspect-ratio: var(--page-ratio);
+  /* Titre, livre et commandes tiennent ensemble à l'écran. */
+  max-height: max(18rem, calc(100svh - 18rem));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@container sketchbook (min-width: 700px) {
+  .sketchbook-stage {
+    aspect-ratio: var(--spread-ratio);
+  }
+}
+
+.sketchbook-host {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  /* Le doigt garde le défilement vertical et le zoom ; le glissement
+     horizontal tourne les pages. */
+  touch-action: pan-y pinch-zoom;
+  transition: transform 700ms ease;
+}
+
+.sketchbook-host .stf__parent,
+.sketchbook-host .stf__wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: inherit;
+}
+
+.sketchbook-leaf {
+  overflow: hidden;
+  background: #f6f3ec;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
+}
+
+.sketchbook-leaf img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Courbure du papier : creux sombre à la reliure, léger reflet là où la
+   feuille se bombe. */
+.sketchbook-leaf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sketchbook-leaf.\--right::after {
+  background: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.32) 0%,
+    rgb(0 0 0 / 0.14) 3%,
+    rgb(0 0 0 / 0.04) 9%,
+    rgb(255 255 255 / 0.14) 17%,
+    rgb(255 255 255 / 0) 32%,
+    rgb(0 0 0 / 0) 94%,
+    rgb(0 0 0 / 0.07) 100%
+  );
+}
+
+.sketchbook-leaf.\--left::after {
+  background: linear-gradient(
+    to left,
+    rgb(0 0 0 / 0.32) 0%,
+    rgb(0 0 0 / 0.14) 3%,
+    rgb(0 0 0 / 0.04) 9%,
+    rgb(255 255 255 / 0.14) 17%,
+    rgb(255 255 255 / 0) 32%,
+    rgb(0 0 0 / 0) 94%,
+    rgb(0 0 0 / 0.07) 100%
+  );
+}
+
+/* En page simple, l'ombre de la couverture rigide est calculée pour une double
+   page : elle déborderait à gauche avec un bord net. */
+.sketchbook-host .\--portrait .stf__hardShadow,
+.sketchbook-host .\--portrait .stf__hardInnerShadow {
+  visibility: hidden;
+}
+
+.sketchbook-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+  background: #161616;
+  color: #f5f5f5;
+}
+
+.sketchbook-full .sketchbook-stage {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+  max-height: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sketchbook-host {
+    transition: none;
+  }
+}
