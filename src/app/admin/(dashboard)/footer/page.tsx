@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { HiddenPageBadge } from "@/components/hidden-page-badge";
+import { getHiddenPaths } from "@/lib/page-visibility";
+import { isHrefHidden } from "@/lib/page-paths";
 import { SubmitButton } from "@/components/submit-button";
 import {
   createFooterLink,
@@ -28,6 +31,7 @@ export default async function FooterPage() {
   ]);
 
   const footerLinks = links ?? [];
+  const hiddenPaths = await getHiddenPaths();
 
   return (
     <div>
@@ -131,6 +135,9 @@ export default async function FooterPage() {
                   defaultValue={link.href}
                   className="flex-1 max-w-[220px] border border-transparent px-2 py-1 text-sm text-zinc-600 hover:border-zinc-300 focus:border-black focus:outline-none dark:text-zinc-400 dark:hover:border-zinc-600 dark:focus:border-zinc-100"
                 />
+                {isHrefHidden(link.href, hiddenPaths) ? (
+                  <HiddenPageBadge>Page masquée</HiddenPageBadge>
+                ) : null}
                 <SubmitButton
                   pendingText="Enregistrement…"
                   className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"

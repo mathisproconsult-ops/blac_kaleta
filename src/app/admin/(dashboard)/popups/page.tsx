@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { getHiddenPaths } from "@/lib/page-visibility";
+import { isHrefHidden } from "@/lib/page-paths";
 import { SubmitButton } from "@/components/submit-button";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { Disclosure } from "@/components/disclosure";
@@ -60,6 +62,7 @@ export default async function PopupsPage() {
   ]);
 
   const list = popups ?? [];
+  const hiddenPaths = await getHiddenPaths();
   const mediaList = media ?? [];
 
   return (
@@ -141,6 +144,18 @@ export default async function PopupsPage() {
                     {" — "}
                     {FREQUENCY_LABELS[popup.frequency]}
                   </p>
+                  {isHrefHidden(popup.button_url, hiddenPaths) ? (
+                    <p className="mt-1 text-xs text-[#9a4f16] dark:text-[#e8a870]">
+                      Attention : son bouton mène à une page masquée ({popup.button_url}), les
+                      visiteurs verraient « Page introuvable ».
+                    </p>
+                  ) : null}
+                  {popup.scope === "page" && isHrefHidden(popup.scope_page_path, hiddenPaths) ? (
+                    <p className="mt-1 text-xs text-[#9a4f16] dark:text-[#e8a870]">
+                      Attention : la page où elle s&apos;affiche ({popup.scope_page_path}) est
+                      masquée, personne ne la verra.
+                    </p>
+                  ) : null}
                 </div>
 
                 <form action={togglePopupActive.bind(null, popup.id, popup.is_active)}>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { requireVisiblePage } from "@/lib/page-visibility";
 import { createClient } from "@/lib/supabase/server";
 import { parseVideoUrl, embedUrl, type VideoProvider } from "@/lib/video-embed";
 import { FiltersBar } from "../../filters-bar";
@@ -38,6 +39,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  await requireVisiblePage("/oeuvres-recentes");
   const supabase = await createClient();
   const { data: category } = await supabase
     .from("recent_work_categories")
@@ -59,6 +61,7 @@ export default async function RecentWorksCategoryPage({
   searchParams: Promise<{ annee?: string; technique?: string }>;
 }) {
   const { id } = await params;
+  await requireVisiblePage("/oeuvres-recentes");
   const categoryId = Number(id);
   if (!Number.isInteger(categoryId)) notFound();
   const { annee, technique } = await searchParams;

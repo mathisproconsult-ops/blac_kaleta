@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { requireVisiblePage } from "@/lib/page-visibility";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
 type Category = { id: number; name: string; cover_image_url: string | null };
 
 export default async function BoutiquePage() {
+  await requireVisiblePage("/boutique");
   const supabase = await createClient();
   const { data: categories } = await supabase
     .from("categories")

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isPageHidden } from "@/lib/page-visibility";
 import { getSocialPlatform } from "@/lib/social-platforms";
 import { ScrollingWorksBanner } from "./scrolling-works-banner";
 
@@ -69,10 +70,11 @@ async function getHomeWelcomeText() {
 }
 
 export default async function HomePage() {
-  const [featuredWorks, socialLinks, welcomeText] = await Promise.all([
+  const [featuredWorks, socialLinks, welcomeText, shopHidden] = await Promise.all([
     getFeaturedWorks(),
     getSocialLinks(),
     getHomeWelcomeText(),
+    isPageHidden("/boutique"),
   ]);
 
   const imageIds = featuredWorks.flatMap((work) => work.product_images.map((image) => image.id));
@@ -98,7 +100,7 @@ export default async function HomePage() {
         </p>
       ) : null}
       {bannerWorks.length > 0 ? (
-        <ScrollingWorksBanner works={bannerWorks} />
+        <ScrollingWorksBanner works={bannerWorks} linked={!shopHidden} />
       ) : (
         <div
           className="mx-4 flex h-[320px] w-full max-w-[560px] items-center justify-center text-xs uppercase tracking-widest text-zinc-400 sm:mx-6 sm:h-[420px] lg:h-[520px]"

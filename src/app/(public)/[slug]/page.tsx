@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { requireVisiblePage } from "@/lib/page-visibility";
 import { getPageBlocks } from "@/lib/page-blocks";
 import { PageBlocks } from "@/components/page-blocks";
 
@@ -20,6 +21,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  await requireVisiblePage(`/${slug}`);
   const page = await getPage(slug);
   return { title: page ? `${page.title} — Blac_Kaleta` : "Blac_Kaleta" };
 }
@@ -30,6 +32,7 @@ export default async function CustomPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  await requireVisiblePage(`/${slug}`);
   const page = await getPage(slug);
 
   if (!page) notFound();

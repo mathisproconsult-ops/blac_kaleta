@@ -9,7 +9,7 @@ import { createCartOrder, type CheckoutState } from "./actions";
 const initialState: CheckoutState = { success: false, error: null, accessToken: null };
 
 export function CheckoutView() {
-  const { items, subtotal, clear } = useCart();
+  const { items, subtotal, clear, shopHidden } = useCart();
   const [state, formAction, pending] = useActionState(createCartOrder, initialState);
 
   useEffect(() => {
@@ -42,9 +42,11 @@ export function CheckoutView() {
     return (
       <p className="mt-8 text-sm text-zinc-500">
         Votre panier est vide.{" "}
-        <Link href="/boutique" className="underline">
-          Voir la boutique
-        </Link>
+        {shopHidden ? null : (
+          <Link href="/boutique" className="underline">
+            Voir la boutique
+          </Link>
+        )}
       </p>
     );
   }

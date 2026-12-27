@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/submit-button";
 import { CreatePageForm } from "./create-page-form";
 import { updateHomeWelcomeText } from "./actions";
+import { PageVisibilityToggle } from "./page-visibility-toggle";
+import { HiddenPageBadge } from "@/components/hidden-page-badge";
+import { getHiddenPaths } from "@/lib/page-visibility";
+import { getPageReferences, referencesTo } from "@/lib/page-references";
+import { isHrefHidden, NATIVE_PAGES } from "@/lib/page-paths";
 
 export const metadata: Metadata = {
   title: "Contenu des pages — Admin Blac_Kaleta",
@@ -14,7 +19,7 @@ const DEFAULT_WELCOME_TEXT =
 
 export default async function PagesIndex() {
   const supabase = await createClient();
-  const [{ data: pages }, { data: settingsData }] = await Promise.all([
+  const [{ data: pages }, { data: settingsData }, hiddenPaths, references] = await Promise.all([
     supabase
       .from("pages")
       .select("slug, title, show_in_menu")
@@ -22,9 +27,28 @@ export default async function PagesIndex() {
     // Requête séparée et best-effort : la colonne peut ne pas encore exister
     // si la migration 0033 n'a pas été appliquée.
     supabase.from("settings").select("home_welcome_text").eq("id", true).maybeSingle(),
+    getHiddenPaths(),
+    getPageReferences(supabase),
   ]);
 
-  const pageList = pages ?? [];
+  const pageList = [
+    ...NATIVE_PAGES.map((page) => ({
+      path: page.path as string,
+      title: page.title as string,
+      editHref: page.adminHref as string,
+      note: "page du site",
+    })),
+    ...(pages ?? []).map((page) => ({
+      path: `/${page.slug}`,
+      title: page.title as string,
+      editHref: `/admin/pages/${page.slug}`,
+      note: page.show_in_menu ? "dans le menu" : "",
+    })),
+  ].map((page) => ({
+    ...page,
+    hidden: isHrefHidden(page.path, hiddenPaths),
+    references: referencesTo(references, page.path),
+  }));
   const homeWelcomeText =
     (settingsData as { home_welcome_text: string | null } | null)?.home_welcome_text ??
     DEFAULT_WELCOME_TEXT;
@@ -67,25 +91,52 @@ export default async function PagesIndex() {
         <CreatePageForm />
       </div>
 
-      {pageList.length === 0 ? (
-        <p className="mt-8 text-sm text-zinc-500">Aucune page pour l&apos;instant.</p>
-      ) : (
-        <ul className="mt-8 divide-y divide-zinc-100 border-t border-zinc-100 dark:border-zinc-800">
-          {pageList.map((page) => (
-            <li key={page.slug} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <Link
-                href={`/admin/pages/${page.slug}`}
-                className="text-sm font-medium hover:underline"
-              >
-                {page.title}
-              </Link>
-              <span className="text-xs text-zinc-500">
-                /{page.slug} {page.show_in_menu ? "· dans le menu" : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h2 className="mt-10 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+        Visibilité des pages
+      </h2>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+        Une page masquée disparaît du menu et du pied de page, et son adresse
+        directe affiche « Page introuvable ». Tu peux toujours la modifier ici.
+        Masquer la Boutique ou les Œuvres récentes masque aussi leurs
+        catégories et leurs fiches.
+      </p>
+
+      <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-zinc-800 dark:border-zinc-800">
+        <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div>
+            <p className="text-sm font-medium">Accueil</p>
+            <p className="text-xs text-zinc-500">/ · page du site</p>
+          </div>
+          <p className="text-xs text-zinc-500">Toujours visible</p>
+        </li>
+        {pageList.map((page) => (
+          <li key={page.path} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-[180px] flex-1">
+              <p className="flex flex-wrap items-center gap-2">
+                <Link href={page.editHref} className="text-sm font-medium hover:underline">
+                  {page.title}
+                </Link>
+                {page.hidden ? <HiddenPageBadge /> : null}
+              </p>
+              <p className="text-xs text-zinc-500">
+                {page.path}
+                {page.note ? ` · ${page.note}` : ""}
+              </p>
+              {page.hidden && page.references.length > 0 ? (
+                <p className="mt-1 text-xs text-[#9a4f16] dark:text-[#e8a870]">
+                  Encore utilisée ici : {page.references.join(" ; ")}
+                </p>
+              ) : null}
+            </div>
+            <PageVisibilityToggle
+              path={page.path}
+              title={page.title}
+              hidden={page.hidden}
+              references={page.references}
+            />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

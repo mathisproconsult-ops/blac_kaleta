@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ContactForm } from "./contact-form";
+import { requireVisiblePage } from "@/lib/page-visibility";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ContactPage() {
+  await requireVisiblePage("/contact");
   const { contact_email: contactEmail } = await getSettings();
 
   return (

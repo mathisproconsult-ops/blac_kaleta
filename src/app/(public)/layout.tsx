@@ -5,6 +5,9 @@ import { getSettings } from "@/lib/settings";
 import { getActivePopups } from "@/lib/popups";
 import { getMenuItems, getFooterLinks } from "@/lib/site-nav";
 import { CartProvider } from "@/lib/cart-context";
+import { getHiddenPaths } from "@/lib/page-visibility";
+import { isHrefHidden } from "@/lib/page-paths";
+import { PageRefresher } from "@/components/page-refresher";
 import { PopupManager } from "./popup-manager";
 
 export default async function PublicLayout({
@@ -12,16 +15,19 @@ export default async function PublicLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [menuItems, footerLinks, settings, popups] = await Promise.all([
+  const [allMenuItems, allFooterLinks, settings, popups, hiddenPaths] = await Promise.all([
     getMenuItems(),
     getFooterLinks(),
     getSettings(),
     getActivePopups(),
+    getHiddenPaths(),
   ]);
+  const menuItems = allMenuItems.filter((item) => !isHrefHidden(item.href, hiddenPaths));
+  const footerLinks = allFooterLinks.filter((link) => !isHrefHidden(link.href, hiddenPaths));
 
   return (
     <TranslationProvider>
-      <CartProvider>
+      <CartProvider shopHidden={isHrefHidden("/boutique", hiddenPaths)}>
         <div className="flex flex-col">
           <SiteHeader
             items={menuItems}
@@ -34,6 +40,7 @@ export default async function PublicLayout({
             links={footerLinks}
           />
         </div>
+        <PageRefresher />
         <PopupManager popups={popups} />
       </CartProvider>
     </TranslationProvider>

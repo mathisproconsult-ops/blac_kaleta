@@ -5,15 +5,17 @@ import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/currency";
 
 export function CartView() {
-  const { items, removeItem, setQuantity, subtotal } = useCart();
+  const { items, removeItem, setQuantity, subtotal, shopHidden } = useCart();
 
   if (items.length === 0) {
     return (
       <p className="mt-8 text-sm text-zinc-500">
         Votre panier est vide.{" "}
-        <Link href="/boutique" className="underline">
-          Voir la boutique
-        </Link>
+        {shopHidden ? null : (
+          <Link href="/boutique" className="underline">
+            Voir la boutique
+          </Link>
+        )}
       </p>
     );
   }
@@ -38,12 +40,16 @@ export function CartView() {
               <div className="h-16 w-16 flex-none bg-zinc-100 dark:bg-zinc-800" />
             )}
             <div className="min-w-[140px] flex-1">
-              <Link
-                href={`/boutique/${item.productId}`}
-                className="text-sm font-medium hover:underline"
-              >
-                {item.title}
-              </Link>
+              {shopHidden ? (
+                <span className="text-sm font-medium">{item.title}</span>
+              ) : (
+                <Link
+                  href={`/boutique/${item.productId}`}
+                  className="text-sm font-medium hover:underline"
+                >
+                  {item.title}
+                </Link>
+              )}
               {item.selectedOptions.length > 0 ? (
                 <p className="text-xs text-zinc-500">
                   {item.selectedOptions.map((option) => option.label).join(", ")}

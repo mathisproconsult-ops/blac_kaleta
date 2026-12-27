@@ -43,6 +43,8 @@ type CartContextValue = {
   removeItem: (productId: number, selectedOptions?: SelectedOption[]) => void;
   setQuantity: (productId: number, quantity: number, selectedOptions?: SelectedOption[]) => void;
   clear: () => void;
+  // Boutique masquée depuis le dashboard : plus aucun lien ne doit y mener.
+  shopHidden: boolean;
   totalCount: number;
   subtotal: number;
 };
@@ -50,7 +52,13 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 const STORAGE_KEY = "blac-kaleta-cart";
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({
+  children,
+  shopHidden = false,
+}: {
+  children: ReactNode;
+  shopHidden?: boolean;
+}) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -127,7 +135,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, addItem, removeItem, setQuantity, clear, totalCount, subtotal }}
+      value={{ shopHidden, items, addItem, removeItem, setQuantity, clear, totalCount, subtotal }}
     >
       {children}
     </CartContext.Provider>

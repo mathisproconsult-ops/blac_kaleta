@@ -14,7 +14,15 @@ type BannerWork = {
 
 const AUTO_SCROLL_PX_PER_FRAME = 0.5;
 
-export function ScrollingWorksBanner({ works }: { works: BannerWork[] }) {
+// `linked` à false quand la Boutique est masquée : les œuvres restent
+// exposées, sans lien vers une fiche produit devenue inaccessible.
+export function ScrollingWorksBanner({
+  works,
+  linked = true,
+}: {
+  works: BannerWork[];
+  linked?: boolean;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(false);
   const draggingRef = useRef(false);
@@ -109,35 +117,39 @@ export function ScrollingWorksBanner({ works }: { works: BannerWork[] }) {
       onPointerCancel={endDrag}
       onWheel={handleWheel}
     >
-      {loopedWorks.map((work, index) => (
-        <Link
-          key={`${work.id}-${index}`}
-          href={`/boutique/${work.id}`}
-          draggable={false}
-          className="h-[320px] flex-none sm:h-[420px] lg:h-[520px]"
-        >
-          {work.image ? (
-            <ProtectedImage
-              src={work.image}
-              alt={work.title}
-              className="h-full w-auto"
-              priority={index < 2}
-              width={work.width}
-              height={work.height}
-            />
-          ) : (
-            <div
-              className="flex h-full w-[320px] items-center justify-center text-xs uppercase tracking-widest text-zinc-400 sm:w-[420px] lg:w-[520px]"
-              style={{
-                backgroundImage:
-                  "repeating-linear-gradient(45deg, #f0f0ee 0, #f0f0ee 2px, #ffffff 2px, #ffffff 12px)",
-              }}
-            >
-              {work.title}
-            </div>
-          )}
-        </Link>
-      ))}
+      {loopedWorks.map((work, index) => {
+        const key = `${work.id}-${index}`;
+        const className = "h-[320px] flex-none sm:h-[420px] lg:h-[520px]";
+        const content = work.image ? (
+          <ProtectedImage
+            src={work.image}
+            alt={work.title}
+            className="h-full w-auto"
+            priority={index < 2}
+            width={work.width}
+            height={work.height}
+          />
+        ) : (
+          <div
+            className="flex h-full w-[320px] items-center justify-center text-xs uppercase tracking-widest text-zinc-400 sm:w-[420px] lg:w-[520px]"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(45deg, #f0f0ee 0, #f0f0ee 2px, #ffffff 2px, #ffffff 12px)",
+            }}
+          >
+            {work.title}
+          </div>
+        );
+        return linked ? (
+          <Link key={key} href={`/boutique/${work.id}`} draggable={false} className={className}>
+            {content}
+          </Link>
+        ) : (
+          <div key={key} className={className}>
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }

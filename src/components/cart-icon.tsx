@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useCart } from "@/lib/cart-context";
 
 export function CartIcon() {
-  const { totalCount } = useCart();
+  const { totalCount, shopHidden } = useCart();
+
+  // Boutique masquée : le panier ne reste accessible que s'il contient déjà
+  // quelque chose.
+  if (shopHidden && totalCount === 0) return null;
 
   return (
     <Link href="/panier" aria-label="Panier" className="relative text-lg">

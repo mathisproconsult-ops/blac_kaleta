@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { PAGE_VISIBILITY_TAG } from "@/lib/page-visibility";
 import { RESERVED_SLUGS, slugify } from "@/lib/page-blocks";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -53,6 +54,7 @@ function revalidatePublic(slug: string) {
   // une entrée de menu (page_id en cascade côté suppression, syncMenuItem
   // côté création/édition) : autant toujours invalider, coût négligeable.
   updateTag("menu");
+  updateTag(PAGE_VISIBILITY_TAG);
 }
 
 export type CreatePageState = { error: string | null };
@@ -161,6 +163,8 @@ export async function updatePageMeta(
 export async function deletePage(pageId: number, slug: string) {
   const supabase = await createClient();
   await supabase.from("pages").delete().eq("id", pageId);
+  // Une future page créée à la même adresse ne doit pas naître masquée.
+  await supabase.from("hidden_pages").delete().eq("path", `/${slug}`);
 
   revalidatePath("/admin/pages");
   revalidatePublic(slug);

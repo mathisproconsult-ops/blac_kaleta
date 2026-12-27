@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireVisiblePage } from "@/lib/page-visibility";
 import { createClient } from "@/lib/supabase/server";
 import { getSettings } from "@/lib/settings";
 import { formatPrice, formatIndicativeConversion } from "@/lib/currency";
@@ -32,6 +33,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  await requireVisiblePage("/boutique");
   if (id === "tous") return { title: "Boutique — Blac_Kaleta" };
 
   const supabase = await createClient();
@@ -52,6 +54,7 @@ export default async function BoutiqueCategoryPage({
   searchParams: Promise<{ tri?: string }>;
 }) {
   const { id } = await params;
+  await requireVisiblePage("/boutique");
   const { tri = "default" } = await searchParams;
   const supabase = await createClient();
 

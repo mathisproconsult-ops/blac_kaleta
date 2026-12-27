@@ -15,6 +15,10 @@ import {
 import { deletePage, updatePageMeta } from "../actions";
 import { AccordionBlockEditor } from "./accordion-block-editor";
 import { ListBlockEditor } from "./list-block-editor";
+import { PageVisibilityToggle } from "../page-visibility-toggle";
+import { HiddenPageBadge } from "@/components/hidden-page-badge";
+import { isPageHidden } from "@/lib/page-visibility";
+import { getPageReferences, referencesTo } from "@/lib/page-references";
 
 const BLOCK_LABELS: Record<BlockType, string> = {
   titre: "Titre",
@@ -70,17 +74,29 @@ export default async function PageEditorPage({
 
   const blockList = blocks ?? [];
 
+  const path = `/${slug}`;
+  const [hidden, references] = await Promise.all([isPageHidden(path), getPageReferences(supabase)]);
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold uppercase tracking-wide">
+        <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold uppercase tracking-wide">
           Contenu — {page.title}
+          {hidden ? <HiddenPageBadge /> : null}
         </h1>
+        <div className="flex flex-wrap items-center gap-6">
+        <PageVisibilityToggle
+          path={path}
+          title={page.title}
+          hidden={hidden}
+          references={referencesTo(references, path)}
+        />
         <form action={deletePage.bind(null, page.id, slug)}>
           <SubmitButton pendingText="Suppression…" className="text-sm text-red-600 hover:underline dark:text-red-400">
             Supprimer la page
           </SubmitButton>
         </form>
+        </div>
       </div>
 
       <form
