@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/currency";
+import { PriceNotice } from "./price-notice";
+import { useCurrentPrices } from "./use-current-prices";
 
 export function CartView() {
   const { items, removeItem, setQuantity, subtotal, shopHidden } = useCart();
+  const { priceChanged, problems } = useCurrentPrices();
 
   if (items.length === 0) {
     return (
@@ -22,6 +25,7 @@ export function CartView() {
 
   return (
     <>
+      <PriceNotice priceChanged={priceChanged} problems={problems} />
       <ul className="mt-8 divide-y divide-zinc-100 border-t border-zinc-100 dark:border-zinc-800">
         {items.map((item, index) => (
           <li

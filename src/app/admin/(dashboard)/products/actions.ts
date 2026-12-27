@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { blurStoredImage, protectAndStoreArtworkImage } from "@/lib/artwork-storage";
+import { getCategoryPrices, getProductPriceSources, resolvePriceCategory } from "@/lib/category-pricing";
 import { deriveStatus, STATUS_ORDER, type ProductStatus } from "./status";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -237,6 +238,39 @@ async function syncCategories(
   }
 }
 
+// Appel indépendant du reste des champs produit : les colonnes peuvent ne pas
+// encore exister (migration 0045), auquel cas le prix saisi, déjà enregistré,
+// reste simplement un prix personnalisé. À appeler après syncCategories.
+//
+// La catégorie qui donne le prix est revérifiée ici (cochée, avec un prix) et
+// le montant lui-même est posé par la base : le navigateur ne le décide pas.
+// Le prix personnalisé est renvoyé avec le mode, car tant que le produit est
+// en mode "category", la base ignore tout prix écrit directement.
+async function syncPriceSource(
+  supabase: SupabaseClient,
+  productId: number,
+  formData: FormData,
+  customPrice: number | null,
+) {
+  let category: { id: number } | null = null;
+  if (formData.get("price_mode") === "category") {
+    category = resolvePriceCategory(
+      await getCategoryPrices(supabase),
+      parseCategoryIds(formData),
+      Number(formData.get("price_category_id")) || null,
+    );
+  }
+  const { error } = await supabase
+    .from("products")
+    .update(
+      category
+        ? { price_mode: "category", price_category_id: category.id }
+        : { price_mode: "custom", price_category_id: null, price: customPrice },
+    )
+    .eq("id", productId);
+  if (error) console.error("syncPriceSource", error);
+}
+
 async function syncOptionGroups(
   supabase: SupabaseClient,
   productId: number,
@@ -394,6 +428,7 @@ export async function createProduct(formData: FormData) {
   if (error || !product) return;
 
   await syncCategories(supabase, product.id, parseCategoryIds(formData));
+  await syncPriceSource(supabase, product.id, formData, fields.price);
   await syncOptionGroups(supabase, product.id, parseOptionGroupIds(formData));
   await syncRecentWorkCategory(supabase, product.id, formData);
 
@@ -440,6 +475,7 @@ export async function updateProduct(id: number, formData: FormData) {
     .eq("id", id);
 
   await syncCategories(supabase, id, parseCategoryIds(formData));
+  await syncPriceSource(supabase, id, formData, fields.price);
   await syncOptionGroups(supabase, id, parseOptionGroupIds(formData));
   await syncRecentWorkCategory(supabase, id, formData);
 
@@ -598,7 +634,8 @@ export async function quickUpdateProduct(id: number, formData: FormData) {
     .from("products")
     .update({
       title: title.trim(),
-      price: typeof price === "string" && price ? Number(price) : null,
+      // Champ absent pour un produit au prix de sa catégorie : ne pas y toucher.
+      ...(typeof price === "string" ? { price: price ? Number(price) : null } : {}),
       stock: stockValue,
       status: deriveStatus(status === "auto" ? "available" : (status as ProductStatus), stockValue),
     })
@@ -703,6 +740,13 @@ export async function duplicateProduct(id: number) {
 
   const categoryIds = original.product_categories.map((pc) => pc.category_id);
   await syncCategories(supabase, copy.id, categoryIds);
+
+  // La copie garde la même source de prix (colonnes de la migration 0045).
+  const source = (await getProductPriceSources(supabase, [id])).get(id);
+  if (source?.price_mode === "category") {
+    const { error: sourceError } = await supabase.from("products").update(source).eq("id", copy.id);
+    if (sourceError) console.error("duplicateProduct price source", sourceError);
+  }
 
   revalidatePath("/admin/products");
 }

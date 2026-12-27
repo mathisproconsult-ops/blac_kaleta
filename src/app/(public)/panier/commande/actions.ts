@@ -2,34 +2,29 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { deriveStatus } from "@/app/admin/(dashboard)/products/status";
+import { formatPrice } from "@/lib/currency";
+import { parseCartLines, priceCartLines, type CartLine, type PricedLine } from "@/lib/cart-pricing";
+import type { CartQuote } from "../quote-action";
 
 export type CheckoutState = {
   success: boolean;
   error: string | null;
   accessToken: string | null;
+  // Renseigné quand un prix affiché n'était plus à jour : le navigateur
+  // corrige son panier et le visiteur confirme de nouveau.
+  quotes: CartQuote[] | null;
+  // Saisie renvoyée en cas d'erreur : React vide le formulaire après chaque
+  // envoi, le visiteur n'a pas à tout retaper.
+  values: { name: string; email: string; phone: string; address: string } | null;
 };
-
-type CartLine = { productId: number; quantity: number; optionChoiceIds: number[] };
 
 function parseCart(formData: FormData): CartLine[] {
   const raw = formData.get("cart");
   if (typeof raw !== "string" || !raw) return [];
-
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => ({
-        productId: Number(item?.productId),
-        quantity: Number(item?.quantity),
-        optionChoiceIds: Array.isArray(item?.optionChoiceIds)
-          ? item.optionChoiceIds.map(Number).filter((id: number) => Number.isInteger(id))
-          : [],
-      }))
-      .filter(
-        (item) => Number.isInteger(item.productId) && Number.isInteger(item.quantity) && item.quantity > 0,
-      );
+    return parseCartLines(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -45,87 +40,68 @@ export async function createCartOrder(
   const address = formData.get("address");
   const cartLines = parseCart(formData);
 
-  if (typeof name !== "string" || !name.trim()) {
-    return { success: false, error: "Merci de renseigner ton nom.", accessToken: null };
-  }
-  if (typeof email !== "string" || !email.trim()) {
-    return { success: false, error: "Merci de renseigner ton email.", accessToken: null };
-  }
-  if (cartLines.length === 0) {
-    return { success: false, error: "Ton panier est vide.", accessToken: null };
-  }
-
-  const supabase = await createClient();
-
-  const productIds = cartLines.map((line) => line.productId);
-  const { data: products } = await supabase
-    .from("products")
-    .select("id, title, price, stock, is_for_sale, is_visible, deleted_at")
-    .in("id", productIds);
-
-  const productsById = new Map((products ?? []).map((product) => [product.id, product]));
-
-  const optionChoiceIds = Array.from(
-    new Set(cartLines.flatMap((line) => line.optionChoiceIds)),
-  );
-  const { data: optionChoices } =
-    optionChoiceIds.length > 0
-      ? await supabase
-          .from("option_choices")
-          .select("id, label, price_delta, option_groups(name)")
-          .in("id", optionChoiceIds)
-      : { data: [] };
-
-  type OptionChoiceRow = {
-    id: number;
-    label: string;
-    price_delta: number;
-    option_groups: { name: string }[] | { name: string } | null;
-  };
-  const optionChoicesById = new Map(
-    ((optionChoices ?? []) as unknown as OptionChoiceRow[]).map((choice) => [choice.id, choice]),
-  );
-
-  function resolveLineOptions(line: CartLine) {
-    return line.optionChoiceIds
-      .map((choiceId) => optionChoicesById.get(choiceId))
-      .filter((choice): choice is OptionChoiceRow => Boolean(choice))
-      .map((choice) => {
-        const groupName = Array.isArray(choice.option_groups)
-          ? choice.option_groups[0]?.name
-          : choice.option_groups?.name;
-        return {
-          label: groupName ? `${groupName} : ${choice.label}` : choice.label,
-          priceDelta: choice.price_delta,
-        };
-      });
-  }
-
-  const problems: string[] = [];
-
-  for (const line of cartLines) {
-    const product = productsById.get(line.productId);
-    if (!product || !product.is_for_sale || !product.is_visible || product.deleted_at) {
-      problems.push(`« ${product?.title ?? "un article"} » n'est plus disponible à la vente.`);
-      continue;
-    }
-    if (product.price === null) {
-      problems.push(`« ${product.title} » n'a pas de prix, contacte-nous directement.`);
-      continue;
-    }
-    if (line.quantity > product.stock) {
-      problems.push(
-        `Il ne reste que ${product.stock} exemplaire${product.stock > 1 ? "s" : ""} de « ${product.title} » (tu en as demandé ${line.quantity}).`,
-      );
-    }
-  }
-
-  if (problems.length > 0) {
+  const text = (value: FormDataEntryValue | null) => (typeof value === "string" ? value : "");
+  function failure(error: string, quotes: CartQuote[] | null = null): CheckoutState {
     return {
       success: false,
-      error: `Ton panier a besoin d'être ajusté avant de continuer : ${problems.join(" ")}`,
+      error,
       accessToken: null,
+      quotes,
+      values: { name: text(name), email: text(email), phone: text(phone), address: text(address) },
     };
+  }
+
+  if (typeof name !== "string" || !name.trim()) {
+    return failure("Merci de renseigner ton nom.");
+  }
+  if (typeof email !== "string" || !email.trim()) {
+    return failure("Merci de renseigner ton email.");
+  }
+  if (cartLines.length === 0) {
+    return failure("Ton panier est vide.");
+  }
+
+  // Un visiteur n'a (volontairement) ni le droit de relire une commande ni
+  // celui de modifier un stock : ces écritures passent par le client à
+  // privilèges élevés, après les vérifications ci-dessous. Sans la clé
+  // service_role, on garde le client de la session.
+  const supabase = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createClient();
+
+  let priced: PricedLine[];
+  try {
+    priced = await priceCartLines(supabase, cartLines);
+  } catch (error) {
+    console.error("createCartOrder pricing", error);
+    return failure("Impossible de vérifier les prix pour le moment, réessaie.");
+  }
+
+  const problems = Array.from(
+    new Set(priced.map((entry) => entry.problem).filter((problem): problem is string => !!problem)),
+  );
+  if (problems.length > 0) {
+    return failure(`Ton panier a besoin d'être ajusté avant de continuer : ${problems.join(" ")}`);
+  }
+
+  const changed = priced.filter(
+    (entry) => entry.line.shownPrice !== null && entry.line.shownPrice !== entry.unitPrice,
+  );
+  if (changed.length > 0) {
+    const details = changed
+      .map((entry) => `« ${entry.title} » est maintenant à ${formatPrice(entry.unitPrice ?? 0)}.`)
+      .join(" ");
+    return failure(
+      `Un prix a changé pendant ta commande : ${details} Vérifie le total puis confirme de nouveau.`,
+      priced.map((entry) => ({
+        productId: entry.line.productId,
+        optionChoiceIds: entry.line.optionChoiceIds,
+        title: entry.title,
+        unitPrice: entry.unitPrice,
+        stock: entry.stock,
+        problem: entry.problem,
+      })),
+    );
   }
 
   const { data: order, error: orderError } = await supabase
@@ -140,37 +116,52 @@ export async function createCartOrder(
     .single();
 
   if (orderError || !order) {
-    return { success: false, error: "Impossible d'enregistrer la commande, réessaie.", accessToken: null };
+    console.error("createCartOrder order", orderError);
+    return failure("Impossible d'enregistrer la commande, réessaie.");
   }
 
-  for (const line of cartLines) {
-    const product = productsById.get(line.productId);
-    if (!product || product.price === null) continue;
-
-    const lineOptions = resolveLineOptions(line);
-    const unitPrice =
-      product.price + lineOptions.reduce((sum, option) => sum + option.priceDelta, 0);
-
-    await supabase.from("order_items").insert({
+  // Le prix est recopié sur la commande : une modification ultérieure du
+  // produit ou de sa catégorie ne la touche plus.
+  const { error: itemsError } = await supabase.from("order_items").insert(
+    priced.map((entry) => ({
       order_id: order.id,
-      product_id: product.id,
-      product_title: product.title,
-      unit_price: unitPrice,
-      quantity: line.quantity,
-      selected_options: lineOptions.length > 0 ? lineOptions : null,
-    });
+      product_id: entry.line.productId,
+      product_title: entry.title,
+      unit_price: entry.unitPrice,
+      quantity: entry.line.quantity,
+      selected_options: entry.options.length > 0 ? entry.options : null,
+    })),
+  );
+  if (itemsError) {
+    console.error("createCartOrder items", itemsError);
+    // Ne laisse pas une commande vide dans le dashboard.
+    await supabase.from("orders").delete().eq("id", order.id);
+    return failure("Impossible d'enregistrer la commande, réessaie.");
+  }
 
+  const quantityByProduct = new Map<number, { quantity: number; stock: number }>();
+  for (const entry of priced) {
+    const current = quantityByProduct.get(entry.line.productId);
+    quantityByProduct.set(entry.line.productId, {
+      quantity: (current?.quantity ?? 0) + entry.line.quantity,
+      stock: entry.stock,
+    });
+  }
+  for (const [productId, { quantity, stock }] of quantityByProduct) {
     // Dernier exemplaire d'une pièce unique vendu : marqué "Réservé" plutôt
     // que "Épuisé", pour distinguer au dashboard une pièce à confirmer
     // "Vendu" après livraison d'un simple réapprovisionnement à venir.
     // Sinon, toujours dérivé du nouveau stock (jamais laissé tel quel), pour
     // que stock et statut ne puissent plus diverger (voir deriveStatus).
-    const wasUnique = product.stock === 1;
-    const newStock = product.stock - line.quantity;
-    const status = wasUnique && newStock <= 0 ? "reserved" : deriveStatus("available", newStock);
-
-    await supabase.from("products").update({ stock: newStock, status }).eq("id", product.id);
-    revalidatePath(`/boutique/${product.id}`);
+    const newStock = stock - quantity;
+    const status =
+      stock === 1 && newStock <= 0 ? "reserved" : deriveStatus("available", newStock);
+    const { error } = await supabase
+      .from("products")
+      .update({ stock: newStock, status })
+      .eq("id", productId);
+    if (error) console.error("createCartOrder stock", productId, error);
+    revalidatePath(`/boutique/${productId}`);
   }
 
   revalidatePath("/admin/orders");
@@ -192,5 +183,7 @@ export async function createCartOrder(
     success: true,
     error: null,
     accessToken: (tokenRow as { access_token: string | null } | null)?.access_token ?? null,
+    quotes: null,
+    values: null,
   };
 }

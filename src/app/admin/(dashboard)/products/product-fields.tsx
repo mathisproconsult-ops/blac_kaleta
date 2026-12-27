@@ -1,4 +1,9 @@
+"use client";
+
+import { useState } from "react";
+import type { PricedCategory, ProductPriceSource } from "@/lib/category-pricing";
 import { ImageUploadField } from "./image-upload-field";
+import { PriceField } from "./price-field";
 
 type Category = { id: number; name: string };
 type Technique = { id: number; name: string };
@@ -15,6 +20,9 @@ export function ProductFields({
   availableMedia,
   optionGroups,
   selectedOptionGroupIds,
+  pricedCategories = [],
+  priceSource,
+  isPrintify = false,
 }: {
   categories: Category[];
   techniques: Technique[];
@@ -38,7 +46,12 @@ export function ProductFields({
   availableMedia?: AvailableMedia[];
   optionGroups?: OptionGroup[];
   selectedOptionGroupIds?: number[];
+  pricedCategories?: PricedCategory[];
+  priceSource?: ProductPriceSource;
+  isPrintify?: boolean;
 }) {
+  const [checkedCategoryIds, setCheckedCategoryIds] = useState(selectedCategoryIds ?? []);
+
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <fieldset className="flex flex-col gap-2 sm:col-span-2">
@@ -91,19 +104,6 @@ export function ProductFields({
       </div>
       <div className="flex flex-col gap-1">
         <label className="text-xs uppercase tracking-wide text-zinc-500">
-          Prix (FCFA)
-        </label>
-        <input
-          name="price"
-          type="number"
-          min="0"
-          step="0.01"
-          defaultValue={defaultValues?.price ?? undefined}
-          className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label className="text-xs uppercase tracking-wide text-zinc-500">
           Stock
         </label>
         <input
@@ -115,6 +115,13 @@ export function ProductFields({
           className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
         />
       </div>
+      <PriceField
+        defaultPrice={defaultValues?.price ?? null}
+        source={priceSource}
+        pricedCategories={pricedCategories}
+        checkedCategoryIds={checkedCategoryIds}
+        isPrintify={isPrintify}
+      />
       <div className="flex flex-col gap-1">
         <label className="text-xs uppercase tracking-wide text-zinc-500">
           Année (pour Œuvres récentes)
@@ -268,7 +275,15 @@ export function ProductFields({
                   type="checkbox"
                   name="categoryIds"
                   value={category.id}
-                  defaultChecked={selectedCategoryIds?.includes(category.id)}
+                  checked={checkedCategoryIds.includes(category.id)}
+                  onChange={(event) => {
+                    const { checked } = event.target;
+                    setCheckedCategoryIds((current) =>
+                      checked
+                        ? [...current, category.id]
+                        : current.filter((id) => id !== category.id),
+                    );
+                  }}
                 />
                 {category.name}
               </label>

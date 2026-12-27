@@ -4,18 +4,27 @@ import { useActionState, useEffect } from "react";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/currency";
+import { PriceNotice } from "../price-notice";
+import { useCurrentPrices } from "../use-current-prices";
 import { createCartOrder, type CheckoutState } from "./actions";
 
-const initialState: CheckoutState = { success: false, error: null, accessToken: null };
+const initialState: CheckoutState = { success: false, error: null, accessToken: null, quotes: null, values: null };
 
 export function CheckoutView() {
-  const { items, subtotal, clear, shopHidden } = useCart();
+  const { items, subtotal, clear, applyQuotes, shopHidden } = useCart();
+  const { priceChanged, problems } = useCurrentPrices();
   const [state, formAction, pending] = useActionState(createCartOrder, initialState);
 
   useEffect(() => {
     if (state.success) clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- clear() ne doit s'exécuter qu'à la confirmation, pas à chaque changement du panier
   }, [state.success]);
+
+  // Un prix a changé entre l'affichage et la confirmation : la commande n'a
+  // pas été enregistrée, le récapitulatif passe aux prix actuels.
+  useEffect(() => {
+    if (state.quotes) applyQuotes(state.quotes);
+  }, [state.quotes, applyQuotes]);
 
   if (state.success) {
     return (
@@ -56,10 +65,13 @@ export function CheckoutView() {
       productId: item.productId,
       quantity: item.quantity,
       optionChoiceIds: item.selectedOptions.map((option) => option.choiceId),
+      shownPrice: item.price,
     })),
   );
 
   return (
+    <>
+    <PriceNotice priceChanged={priceChanged} problems={problems} />
     <form action={formAction} className="mt-8 grid gap-8 lg:grid-cols-2">
       <div className="flex flex-col gap-3">
         <input type="hidden" name="cart" value={cartPayload} />
@@ -67,6 +79,7 @@ export function CheckoutView() {
           <label className="text-xs uppercase tracking-wide text-zinc-500">Nom complet</label>
           <input
             name="name"
+            defaultValue={state.values?.name}
             required
             className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
           />
@@ -75,6 +88,7 @@ export function CheckoutView() {
           <label className="text-xs uppercase tracking-wide text-zinc-500">Email</label>
           <input
             name="email"
+            defaultValue={state.values?.email}
             type="email"
             required
             className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
@@ -86,6 +100,7 @@ export function CheckoutView() {
           </label>
           <input
             name="phone"
+            defaultValue={state.values?.phone}
             className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
           />
         </div>
@@ -95,6 +110,7 @@ export function CheckoutView() {
           </label>
           <textarea
             name="address"
+            defaultValue={state.values?.address}
             rows={2}
             className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
           />
@@ -143,5 +159,6 @@ export function CheckoutView() {
         </div>
       </div>
     </form>
+    </>
   );
 }

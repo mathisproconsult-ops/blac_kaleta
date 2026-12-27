@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/submit-button";
+import { getCategoryPrices } from "@/lib/category-pricing";
 import { Disclosure } from "@/components/disclosure";
+import { CategoryPriceForm } from "./category-price-form";
 import {
   createCategory,
   deleteCategory,
@@ -44,11 +46,28 @@ export default async function CategoriesPage() {
     ]),
   );
 
+  // Best-effort (migration 0045), comme ci-dessus.
+  const [pricedCategories, { data: inheritingRows }] = await Promise.all([
+    getCategoryPrices(supabase),
+    supabase.from("products").select("price_category_id").eq("price_mode", "category"),
+  ]);
+  const priceById = new Map(
+    pricedCategories.map((category) => [category.id, category.default_price]),
+  );
+  const inheritingById = new Map<number, number>();
+  for (const row of (inheritingRows ?? []) as { price_category_id: number }[]) {
+    inheritingById.set(row.price_category_id, (inheritingById.get(row.price_category_id) ?? 0) + 1);
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-semibold uppercase tracking-wide">
         Catégories
       </h1>
+      <p className="mt-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+        Le prix par défaut est facultatif. Il s&apos;applique aux produits réglés sur « prix de la
+        catégorie », jamais aux produits à prix personnalisé.
+      </p>
 
       {error ? (
         <p className="mt-4 text-sm text-red-600 dark:text-red-400">
@@ -145,6 +164,13 @@ export default async function CategoriesPage() {
                   </SubmitButton>
                 </form>
               </div>
+
+              <CategoryPriceForm
+                categoryId={category.id}
+                categoryName={category.name}
+                defaultPrice={priceById.get(category.id) ?? null}
+                inheritingCount={inheritingById.get(category.id) ?? 0}
+              />
 
               <Disclosure label="Image de couverture" closeLabel="Fermer" className="mt-2">
                 <form

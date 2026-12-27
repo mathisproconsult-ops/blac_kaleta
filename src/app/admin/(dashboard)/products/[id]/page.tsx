@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getCategoryPrices, getProductPriceSources } from "@/lib/category-pricing";
 import { SubmitButton } from "@/components/submit-button";
 import { ProductFields } from "../product-fields";
 import { deleteProductImage, updateProduct } from "../actions";
@@ -156,6 +157,8 @@ export default async function EditProductPage({
     { data: unclaimedMedia },
     { data: optionGroups },
     { data: recentWorkCategories },
+    pricedCategories,
+    priceSources,
   ] = await Promise.all([
     getProduct(id),
     supabase.from("categories").select("id, name").order("position", { ascending: true }),
@@ -173,6 +176,8 @@ export default async function EditProductPage({
       .order("position", { ascending: true }),
     // Best-effort : la table peut ne pas encore exister (migration 0031).
     supabase.from("recent_work_categories").select("id, name").order("position", { ascending: true }),
+    getCategoryPrices(supabase),
+    getProductPriceSources(supabase, [Number(id)]),
   ]);
 
   if (!product) notFound();
@@ -280,6 +285,11 @@ export default async function EditProductPage({
           availableMedia={unclaimedMedia ?? []}
           optionGroups={optionGroups ?? []}
           selectedOptionGroupIds={selectedOptionGroupIds}
+          pricedCategories={pricedCategories}
+          priceSource={
+            priceSources.get(product.id) ?? { price_mode: "custom", price_category_id: null }
+          }
+          isPrintify={product.source === "printify"}
         />
         <SubmitButton
           pendingText="Enregistrement…"

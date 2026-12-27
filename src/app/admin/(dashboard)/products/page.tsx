@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
+import { getCategoryPrices, getProductPriceSources } from "@/lib/category-pricing";
 import { formatPrice } from "@/lib/currency";
 import { Disclosure } from "@/components/disclosure";
 import { SubmitButton } from "@/components/submit-button";
@@ -128,6 +129,19 @@ export default async function ProductsPage({
           .map((row) => row.id),
       );
     }
+  }
+
+  const [priceSources, pricedCategories] = await Promise.all([
+    getProductPriceSources(supabase, productIds),
+    getCategoryPrices(supabase),
+  ]);
+  function categoryPriceName(productId: number): string | null {
+    const source = priceSources.get(productId);
+    if (source?.price_mode !== "category") return null;
+    return (
+      pricedCategories.find((category) => category.id === source.price_category_id)?.name ??
+      "catégorie"
+    );
   }
 
   const selectedCategoryId = categorie !== "toutes" ? Number(categorie) : null;
@@ -343,12 +357,24 @@ export default async function ProductsPage({
                         onRestore={restoreProduct.bind(null, product.id)}
                         onDeletePermanently={deleteProduct.bind(null, product.id)}
                         onDuplicate={duplicateProduct.bind(null, product.id)}
-                        quickEditForm={<QuickEditForm product={product} />}
+                        quickEditForm={
+                          <QuickEditForm
+                            product={product}
+                            categoryPriceName={categoryPriceName(product.id)}
+                          />
+                        }
                       />
                     </td>
                     <td className="py-3 pr-4">{product.stock}</td>
                     <td className="py-3 pr-4">
-                      {product.price !== null ? formatPrice(product.price) : "—"}
+                      <p>{product.price !== null ? formatPrice(product.price) : "—"}</p>
+                      <p className="mt-0.5 text-xs text-zinc-500">
+                        {printifySourceIds.has(product.id)
+                          ? "Printify"
+                          : categoryPriceName(product.id)
+                            ? `Catégorie : ${categoryPriceName(product.id)}`
+                            : "Personnalisé"}
+                      </p>
                     </td>
                     <td className="py-3 pr-4">
                       {categoryNames.length > 0 ? categoryNames.join(", ") : "Sans catégorie"}
@@ -368,7 +394,13 @@ export default async function ProductsPage({
   );
 }
 
-function QuickEditForm({ product }: { product: ProductRow }) {
+function QuickEditForm({
+  product,
+  categoryPriceName,
+}: {
+  product: ProductRow;
+  categoryPriceName: string | null;
+}) {
   return (
     <form
       action={quickUpdateProduct.bind(null, product.id)}
@@ -387,14 +419,21 @@ function QuickEditForm({ product }: { product: ProductRow }) {
         <label className="text-xs uppercase tracking-wide text-zinc-500">
           Prix (FCFA)
         </label>
-        <input
-          name="price"
-          type="number"
-          min="0"
-          step="0.01"
-          defaultValue={product.price ?? undefined}
-          className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
-        />
+        {categoryPriceName ? (
+          <p className="max-w-[220px] py-2 text-xs text-zinc-500">
+            {product.price !== null ? formatPrice(product.price) : "—"}, prix de la catégorie «{" "}
+            {categoryPriceName} ». Pour le personnaliser, ouvre « Modifier ».
+          </p>
+        ) : (
+          <input
+            name="price"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={product.price ?? undefined}
+            className="border border-zinc-300 px-3 py-2 text-sm focus:border-black focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-100"
+          />
+        )}
       </div>
       <div className="flex flex-col gap-1">
         <label className="text-xs uppercase tracking-wide text-zinc-500">Stock</label>

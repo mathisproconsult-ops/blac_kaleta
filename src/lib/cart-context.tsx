@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -37,12 +38,27 @@ function sameLine(a: CartItem, b: Pick<CartItem, "productId" | "selectedOptions"
   return a.productId === b.productId && optionsKey(a.selectedOptions) === optionsKey(b.selectedOptions);
 }
 
+type CartQuote = {
+  productId: number;
+  optionChoiceIds: number[];
+  unitPrice: number | null;
+  stock: number;
+};
+
+function idsKey(ids: number[]) {
+  return [...ids].sort((a, b) => a - b).join(",");
+}
+
 type CartContextValue = {
   items: CartItem[];
   addItem: (item: Omit<CartItem, "quantity" | "selectedOptions"> & { selectedOptions?: SelectedOption[] }, quantity: number) => void;
   removeItem: (productId: number, selectedOptions?: SelectedOption[]) => void;
   setQuantity: (productId: number, quantity: number, selectedOptions?: SelectedOption[]) => void;
   clear: () => void;
+  // Remplace prix et stock par les valeurs relues sur le serveur.
+  applyQuotes: (quotes: CartQuote[]) => void;
+  // Vrai une fois le panier relu depuis le navigateur.
+  hydrated: boolean;
   // Boutique masquée depuis le dashboard : plus aucun lien ne doit y mener.
   shopHidden: boolean;
   totalCount: number;
@@ -123,6 +139,21 @@ export function CartProvider({
     );
   }
 
+  const applyQuotes = useCallback((quotes: CartQuote[]) => {
+    const byLine = new Map(
+      quotes.map((quote) => [`${quote.productId}|${idsKey(quote.optionChoiceIds)}`, quote]),
+    );
+    setItems((current) =>
+      current.map((entry) => {
+        const quote = byLine.get(`${entry.productId}|${optionsKey(entry.selectedOptions)}`);
+        // Article indisponible : on garde la ligne telle quelle, le visiteur
+        // est prévenu et décide de la retirer.
+        if (!quote || quote.unitPrice === null) return entry;
+        return { ...entry, price: quote.unitPrice, stock: quote.stock };
+      }),
+    );
+  }, []);
+
   function clear() {
     setItems([]);
   }
@@ -135,7 +166,7 @@ export function CartProvider({
 
   return (
     <CartContext.Provider
-      value={{ shopHidden, items, addItem, removeItem, setQuantity, clear, totalCount, subtotal }}
+      value={{ shopHidden, items, addItem, removeItem, setQuantity, clear, applyQuotes, hydrated, totalCount, subtotal }}
     >
       {children}
     </CartContext.Provider>

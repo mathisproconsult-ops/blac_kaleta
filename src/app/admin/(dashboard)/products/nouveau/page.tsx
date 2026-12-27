@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getCategoryPrices } from "@/lib/category-pricing";
 import { SubmitButton } from "@/components/submit-button";
 import { ProductFields } from "../product-fields";
 import { createProduct } from "../actions";
@@ -19,6 +20,7 @@ export default async function NewProductPage() {
     { data: unclaimedMedia },
     { data: optionGroups },
     { data: recentWorkCategories },
+    pricedCategories,
   ] = await Promise.all([
     supabase.from("categories").select("id, name").order("position", { ascending: true }),
     supabase.from("techniques").select("id, name").order("position", { ascending: true }),
@@ -35,6 +37,7 @@ export default async function NewProductPage() {
       .order("position", { ascending: true }),
     // Best-effort : la table peut ne pas encore exister (migration 0031).
     supabase.from("recent_work_categories").select("id, name").order("position", { ascending: true }),
+    getCategoryPrices(supabase),
   ]);
 
   return (
@@ -56,6 +59,7 @@ export default async function NewProductPage() {
           recentWorkCategories={recentWorkCategories ?? []}
           availableMedia={unclaimedMedia ?? []}
           optionGroups={optionGroups ?? []}
+          pricedCategories={pricedCategories}
         />
         <SubmitButton
           pendingText="Ajout…"
